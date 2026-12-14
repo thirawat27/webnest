@@ -1,0 +1,15 @@
+a: welcome Ann (red)
+a: Ann came; 1 here
+b: welcome Bo ()
+b: Bo came; 2 here
+a: Bo came; 2 here
+a: Ann: hello ไทย
+b: Ann: hello ไทย
+b: Bo: zzzzzzzzzzzzzzzz... (100004 bytes)
+a: Bo: zzzzzzzzzzzzzzzz... (100004 bytes)
+a: binary-1 -1 
+a: Bo left (1000); 1 here
+a closed: 4001  as you asked
+c: welcome Cy ()
+c: Cy came; 1 here
+c closed: 1001 

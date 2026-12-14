@@ -1,0 +1,56 @@
+== values
+Hi Tom &amp; &quot;Jerry&quot; &lt;b&gt;! Tom & "Jerry" <b> ภาษาไทย [] end
+Ann again, {{name
+no tags at all
+== if
+AbceF
+1345
+== each
+1.Post &lt;1&gt;(Ann) 2.Post &lt;2&gt;*(Ann) 3.Post &lt;3&gt;(Ann) 
+[basic][web][ไทย] no rows has posts no list
+basicwebไทย;basicwebไทย;basicwebไทย;
+unclosed Post &lt;1&gt; unclosed Post &lt;2&gt; unclosed Post &lt;3&gt; 
+stray 
+== lines with only a block tag go
+<ul>
+  <li>basic</li>
+  <li>web</li>
+  <li>ไทย</li>
+</ul>
+== files, partials and the layout
+<h1>My &lt;blog&gt;</h1>
+<ul>
+<li>Post &lt;1&gt;</li>
+<li>Post &lt;2&gt;</li>
+<li>Post &lt;3&gt;</li>
+</ul>
+[]  17 
+<html><title>My &lt;blog&gt;</title><body>
+<h1>My &lt;blog&gt;</h1>
+<ul>
+<li>Post &lt;1&gt;</li>
+<li>Post &lt;2&gt;</li>
+<li>Post &lt;3&gt;</li>
+</ul>
+</body></html>
+== the cache
+first My &lt;blog&gt;
+first My &lt;blog&gt;
+second My &lt;blog&gt;
+third My &lt;blog&gt;
+[]
+== pages answered
+#1 HTTP/1.1 200 OK
+  Content-Type: text/html; charset=utf-8
+  <html><title>Hello</title><body>
+<h1>Hello</h1>
+<ul>
+<li>one</li>
+</ul>
+</body></html>
+#2 HTTP/1.1 200 OK
+  Content-Type: text/html; charset=utf-8
+  [][]
+#3 HTTP/1.1 500 Internal Server Error
+  Content-Type: text/plain; charset=utf-8
+  Template not found: nothere.html

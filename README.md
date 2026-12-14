@@ -1,9 +1,10 @@
 # webnest
 
-Web servers and JSON APIs for [QBNex](https://github.com/thirawat27/QBNex), as plain BASIC
-statements: routes, parameters, query strings, forms, cookies, redirects and the files of a
-folder. Written entirely in QBNex BASIC: one file, no native library, the same on Windows,
-Linux and macOS.
+Web servers, JSON APIs and WebSockets for [QBNex](https://github.com/thirawat27/QBNex), as
+plain BASIC statements: routes, parameters, query strings, forms, cookies, redirects, the files
+of a folder, pages from templates, Markdown, logins with sessions and password hashes, CSRF
+tokens, JSON Web Tokens and WebSockets. Written entirely in QBNex BASIC: no native library, the
+same on Windows, Linux and macOS.
 
 [ภาษาไทย](README.th.md)
 
@@ -41,6 +42,8 @@ qbit install ./webnest        # or from a copy of this repository
 | [hello](examples/hello.bas) | the smallest server: a page and a route with a parameter |
 | [todo](examples/todo.bas) | a JSON API (GET, POST), a page made from data, and the files of [public](examples/public) |
 | [guestbook](examples/guestbook.bas) | a form sent with POST, a redirect after it, and a cookie |
+| [blog](examples/blog.bas) | posts in Markdown, pages from the templates of [views](examples/views), a login with a session and CSRF tokens, an API with JSON Web Tokens |
+| [chat](examples/chat.bas) | a chat in the browser over WebSockets |
 
 ```sh
 cd examples
@@ -110,6 +113,125 @@ A `GET` request that no route answered is looked up in the folder. A folder give
 `MimeType(file$)` and `StatusText(404)` complete them. For reading JSON, QBNex has the `json`
 module: `'$IMPORT:'json'`.
 
+## Pages from templates
+
+```basic
+TemplateFolder "views"                    ' where the files are
+TemplateLayout "layout.html"              ' wraps every page: {{{content}}} in it
+TemplateSet "title", "My blog"
+FOR i = 1 TO count
+    TemplateRow "posts"                   ' a new row of the list posts
+    TemplateField "title", title$(i)      ' a value of that row
+NEXT
+ReplyTemplate "home.html"                 ' or page$ = Template("home.html")
+```
+
+and `views/home.html`:
+
+```html
+{{> header}}
+<h1>{{title}}</h1>
+{{#each posts}}
+  <p>{{@index}}. {{title}}</p>
+{{else}}
+  <p>No posts yet.</p>
+{{/each}}
+{{#if user}}<a href="/logout">Log out</a>{{else}}<a href="/login">Log in</a>{{/if}}
+```
+
+| | |
+|---|---|
+| `{{name}}` | the value, made safe for HTML (`<` is `&lt;`) |
+| `{{{name}}}` | the value as it is: HTML you made, such as `MarkdownHtml` or `CsrfField` |
+| `{{#if name}}` ... `{{else}}` ... `{{/if}}` | when the value is not `""`, `0` or `false`, or the list has rows |
+| `{{#each list}}` ... `{{else}}` ... `{{/each}}` | once for each row; inside, `{{name}}` is a value of the row first, `{{@index}}` its number |
+| `{{> header}}` | the file `header.html` of the folder |
+| `{{! a comment }}` | nothing |
+
+`TemplateList "tags", tags$()` makes a row for each item of an array (`{{.}}` is the item).
+`TemplateText(text$)` renders a template in a string. Files are read once and kept parsed;
+`TemplateCache 0` reads them again every time, for editing templates while the server runs.
+The values are cleared when a request starts, so one visitor's values never show to another.
+A line that holds only a block tag (`{{#each}}`, `{{/if}}`, ...) leaves no empty line behind.
+
+## Markdown
+
+```basic
+ReplyHtml MarkdownHtml(text$)
+```
+
+Headings, paragraphs, `*emphasis*`, `**strong**`, `~~strike~~`, code spans, fenced and indented
+code (` ```basic ` gives `class="language-basic"`), links, images, lists (nested, numbered),
+block quotes, tables (with `:---:` alignment), rules and line breaks, as
+[CommonMark](https://commonmark.org) and GitHub write them. HTML in the text is shown as text, and
+links to `javascript:` and the like are not made, so posts from visitors are safe to show.
+`MarkdownHtml(text$, -1)` lets HTML through, for text you trust. Thai and other UTF-8 text
+passes through as it is. The `webnest_markdown` module can be imported alone.
+
+## Logins and security
+
+```basic
+stored$ = PasswordHash(password$)                  ' keep this, never the password
+IF PasswordCheck(typed$, stored$) THEN             ' at login
+    SessionRenew                                   ' a new session id after a login
+    SessionSet "user", name$
+END IF
+IF SessionGet("user") = "" THEN Redirect "/login"  ' on pages for members
+SessionEnd                                         ' log out
+```
+
+| | |
+|---|---|
+| `PasswordHash(password$, [rounds])` | PBKDF2-HMAC-SHA256 with a random salt, as one string: `pbkdf2-sha256$100000$salt$hash`. 100000 rounds take under a second |
+| `PasswordCheck(password$, stored$)` | -1 when the password is the one stored |
+| `SessionStart`, `SessionGet(name$)`, `SessionSet name$, value$`, `SessionEnd`, `SessionRenew` | values kept on the server for each browser; the browser has only a random id in a signed cookie. `SessionMaxAge seconds` (default a day without use) |
+| `CsrfField`, `CsrfCheck` | a hidden field with the session's token for a form, and the check of it on POST (also from the `X-CSRF-Token` header) |
+| `SetSignedCookie name$, value$, [maxAge]`, `SignedCookie(name$)` | a cookie nobody can change: `SignedCookie` gives `""` when it was changed or is too old |
+| `WebSecret key$` | the key of the signatures; without it a random one is made for each run |
+| `JwtMake(claims$, secret$, [seconds])`, `JwtCheck(token$, secret$)`, `JwtClaim(token$, name$)` | JSON Web Tokens signed with HS256, with `exp` after `seconds` |
+| `HmacSha256(key$, text$)`, `Pbkdf2Sha256(...)`, `SafeEqual(a$, b$)` | the parts: HMAC, PBKDF2 and a comparison that takes the same time whatever differs |
+| `RandomToken([bytes])`, `RandomBytes(count)`, `Uuid` | random values from the system's generator (`BCryptGenRandom` on Windows, `/dev/urandom` elsewhere) |
+
+A form with a token:
+
+```basic
+IF Route("GET", "/new") THEN TemplateSet "csrf", CsrfField: ReplyTemplate "new.html"   ' {{{csrf}}} in the form
+IF Route("POST", "/new") THEN
+    IF NOT CsrfCheck THEN ReplyStatus 403 ELSE ...
+END IF
+```
+
+## WebSockets
+
+```basic
+WebSocketRoute "/chat"
+DO WHILE WebOpen
+    IF Route("GET", "/") THEN ReplyHtml page$
+    IF SocketOpened("/chat") THEN SocketSend SocketId, "welcome"
+    IF SocketMessage("/chat") THEN SocketBroadcast SocketText, "/chat"
+    IF SocketClosed("/chat") THEN PRINT "socket"; SocketId; "closed:"; SocketCloseCode
+LOOP
+```
+
+A request to a path of `WebSocketRoute` that asks for a WebSocket is answered `101` and the
+connection stays open. Its events come to the same loop as the requests: `SocketOpened`,
+`SocketMessage` and `SocketClosed` (each with an optional path pattern, `:name` works) with
+`SocketId`, `SocketText`, `SocketBinary` and `SocketPath`. While `SocketOpened` is -1 the
+request that opened the socket is the current one (`Cookie`, `QueryField`, `SessionGet`), so a
+program can refuse it with `SocketClose`.
+
+| | |
+|---|---|
+| `SocketSend id, text$`, `SocketSendBinary id, bytes$` | to one socket |
+| `SocketBroadcast text$, [pattern$]` | to every open socket (of a path) |
+| `SocketClose id, [code], [reason$]` | closes it (1000 unless given) |
+| `SocketCount([pattern$])` | how many are open |
+| `SocketMaxMessage bytes` | larger messages close the socket with 1009 (default 1 MB) |
+
+webnest takes masked frames only, joins fragments, answers pings, checks that text is UTF-8,
+and does the close handshake. A page of another site may not open a socket (the `Origin` must be
+the `Host`) unless `WebSocketRoute "/chat", -1`. Up to 256 sockets are open at a time.
+
 ## With a window, or anything else
 
 `WebOpen` waits for the next request. `WebPoll` never waits, so a program can serve the web
@@ -149,14 +271,18 @@ LOOP
 ## What it is, and what it is not
 
 webnest speaks HTTP/1.1, answers one request on each connection and keeps up to 64 connections
-open at a time. That is plenty for tools, dashboards, local APIs, school projects and small
+open at a time, and up to 256 WebSockets besides. That is plenty for tools, dashboards, local APIs, school projects and small
 sites. It does not do HTTPS itself: put it behind a proxy such as Caddy or nginx when it faces
-the internet.
+the internet. Sessions are kept in memory, so they end when the program ends. A request is
+answered while the others wait, so a slow one (such as `PasswordHash`) holds the rest up.
 
 ## Tests
 
 `tests/cases` holds programs that start a server and talk to it over real connections. CI runs
-them with the QBNex conformance runner on Windows, Linux and macOS:
+them with the QBNex conformance runner on Windows, Linux and macOS. The vectors of the tests are
+those of RFC 4231 (HMAC), RFC 7914 (PBKDF2), RFC 7515 (JWS) and RFC 6455 (WebSocket), and the
+Markdown is checked against markdown-it. `wsclient.bas` uses the `ws` client module of QBNex 2.4.1
+or later (webnest itself needs only 2.3.2):
 
 ```sh
 cargo run --release -p qbnex-conformance -- --qb ./qb --cases ../webnest/tests/cases

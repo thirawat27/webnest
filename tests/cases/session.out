@@ -1,0 +1,26 @@
+== signed cookies
+HTTP/1.1 200 OK | set | cookies: who short
+HTTP/1.1 200 OK | who=Ann ไทย short=brief none=
+HTTP/1.1 200 OK | who= short=brief none=
+HTTP/1.1 200 OK | who= short= none=
+== a session
+HTTP/1.1 200 OK | user=
+HTTP/1.1 200 OK | a form | cookies: wn_session
+token: 43 
+HTTP/1.1 403 Forbidden | 403 Forbidden
+HTTP/1.1 403 Forbidden | 403 Forbidden
+HTTP/1.1 200 OK | welcome Ann | cookies: wn_session
+new id after login:-1 
+HTTP/1.1 200 OK | user=Ann
+HTTP/1.1 200 OK | user=
+HTTP/1.1 200 OK | user=
+HTTP/1.1 200 OK | api ok
+HTTP/1.1 200 OK | bye | cookies: -wn_session
+HTTP/1.1 200 OK | user=
+== sessions and cookies end
+HTTP/1.1 200 OK | short session | cookies: wn_session
+HTTP/1.1 200 OK | user=Bo
+HTTP/1.1 200 OK | set | cookies: short
+HTTP/1.1 200 OK | who= short=brief none=
+HTTP/1.1 200 OK | user=
+HTTP/1.1 200 OK | who= short= none=

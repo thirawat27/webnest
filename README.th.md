@@ -1,8 +1,9 @@
 # webnest
 
-ทำเว็บเซิร์ฟเวอร์และ JSON API ด้วยคำสั่ง BASIC ธรรมดาของ [QBNex](https://github.com/thirawat27/QBNex)
-มีเส้นทาง (route) พารามิเตอร์ query string ฟอร์ม คุกกี้ การเปลี่ยนเส้นทาง และการเสิร์ฟไฟล์จากโฟลเดอร์
-เขียนด้วยภาษา QBNex ล้วน ไฟล์เดียว ไม่มีไลบรารีภายนอก ใช้ได้เหมือนกันบน Windows, Linux และ macOS
+ทำเว็บเซิร์ฟเวอร์ JSON API และ WebSocket ด้วยคำสั่ง BASIC ธรรมดาของ [QBNex](https://github.com/thirawat27/QBNex)
+มีเส้นทาง (route) พารามิเตอร์ query string ฟอร์ม คุกกี้ การเปลี่ยนเส้นทาง การเสิร์ฟไฟล์จากโฟลเดอร์
+หน้าเว็บจากเทมเพลต Markdown ระบบล็อกอินพร้อมเซสชันและการแฮชรหัสผ่าน โทเค็น CSRF, JSON Web Token และ WebSocket
+เขียนด้วยภาษา QBNex ล้วน ไม่มีไลบรารีภายนอก ใช้ได้เหมือนกันบน Windows, Linux และ macOS
 
 [English](README.md)
 
@@ -38,6 +39,8 @@ qbit install ./webnest        # หรือจากสำเนาของ re
 | [hello](examples/hello.bas) | เซิร์ฟเวอร์ที่เล็กที่สุด มีหน้าเว็บกับ route ที่รับพารามิเตอร์ |
 | [todo](examples/todo.bas) | JSON API (GET, POST) หน้าเว็บที่สร้างจากข้อมูล และไฟล์ในโฟลเดอร์ [public](examples/public) |
 | [guestbook](examples/guestbook.bas) | ฟอร์มที่ส่งด้วย POST เปลี่ยนเส้นทางหลังส่ง และจำชื่อด้วยคุกกี้ |
+| [blog](examples/blog.bas) | บล็อกที่เขียนโพสต์ด้วย Markdown หน้าเว็บจากเทมเพลตในโฟลเดอร์ [views](examples/views) ล็อกอินด้วยเซสชันและโทเค็น CSRF และ API ที่ใช้ JSON Web Token |
+| [chat](examples/chat.bas) | ห้องแชตในเบราว์เซอร์ผ่าน WebSocket |
 
 ```sh
 cd examples
@@ -105,6 +108,122 @@ WebFiles "/static", "assets"      ' assets/logo.png คือ /static/logo.png
 `JsonPair(name$, value$)` สร้าง `"name": value` หนึ่งคู่ของออบเจกต์ นอกจากนี้มี `UrlEncode`, `UrlDecode`,
 `MimeType(file$)` และ `StatusText(404)` ถ้าจะอ่าน JSON ใช้โมดูล `json` ของ QBNex: `'$IMPORT:'json'`
 
+## หน้าเว็บจากเทมเพลต
+
+```basic
+TemplateFolder "views"                    ' โฟลเดอร์ของไฟล์เทมเพลต
+TemplateLayout "layout.html"              ' หน้าที่ห่อทุกหน้า: {{{content}}} คือเนื้อหน้า
+TemplateSet "title", "บล็อกของฉัน"
+FOR i = 1 TO count
+    TemplateRow "posts"                   ' เพิ่มแถวใหม่ในรายการ posts
+    TemplateField "title", title$(i)      ' ค่าของแถวนั้น
+NEXT
+ReplyTemplate "home.html"                 ' หรือ page$ = Template("home.html")
+```
+
+และ `views/home.html`:
+
+```html
+{{> header}}
+<h1>{{title}}</h1>
+{{#each posts}}
+  <p>{{@index}}. {{title}}</p>
+{{else}}
+  <p>ยังไม่มีโพสต์</p>
+{{/each}}
+{{#if user}}<a href="/logout">ออกจากระบบ</a>{{else}}<a href="/login">เข้าสู่ระบบ</a>{{/if}}
+```
+
+| | |
+|---|---|
+| `{{name}}` | ค่าที่ทำให้ปลอดภัยสำหรับ HTML แล้ว (`<` กลายเป็น `&lt;`) |
+| `{{{name}}}` | ค่าตามที่เป็น ใช้กับ HTML ที่โปรแกรมสร้างเอง เช่น `MarkdownHtml` หรือ `CsrfField` |
+| `{{#if name}}` ... `{{else}}` ... `{{/if}}` | เมื่อค่าไม่ใช่ `""`, `0` หรือ `false` หรือเมื่อรายการมีแถว |
+| `{{#each list}}` ... `{{else}}` ... `{{/each}}` | ทำซ้ำทีละแถว ข้างในนั้น `{{name}}` หาในค่าของแถวก่อน และ `{{@index}}` คือลำดับแถว |
+| `{{> header}}` | ใส่ไฟล์ `header.html` ในโฟลเดอร์เดียวกัน |
+| `{{! หมายเหตุ }}` | ไม่แสดงอะไร |
+
+`TemplateList "tags", tags$()` สร้างหนึ่งแถวต่อสมาชิกหนึ่งตัวของอาร์เรย์ (`{{.}}` คือสมาชิกนั้น)
+`TemplateText(text$)` ใช้เทมเพลตที่อยู่ในสตริง ไฟล์จะถูกอ่านและแยกส่วนครั้งเดียวแล้วเก็บไว้
+ถ้าจะแก้เทมเพลตขณะเซิร์ฟเวอร์ทำงานให้ใช้ `TemplateCache 0` ค่าทั้งหมดจะถูกล้างเมื่อเริ่มคำขอใหม่
+ค่าของผู้ใช้คนหนึ่งจึงไม่มีทางไปโผล่ในหน้าของอีกคน บรรทัดที่มีแค่แท็กบล็อก (`{{#each}}`, `{{/if}}` ...) จะไม่ทิ้งบรรทัดว่างไว้
+
+## Markdown
+
+```basic
+ReplyHtml MarkdownHtml(text$)
+```
+
+รองรับหัวข้อ ย่อหน้า `*ตัวเอียง*` `**ตัวหนา**` `~~ขีดฆ่า~~` โค้ดในบรรทัด บล็อกโค้ดแบบรั้วและแบบย่อหน้า
+(` ```basic ` ได้ `class="language-basic"`) ลิงก์ รูปภาพ รายการ (ซ้อนกันได้ มีเลขได้) ข้อความอ้างอิง ตาราง
+(จัดแนวด้วย `:---:`) เส้นคั่น และการขึ้นบรรทัด ตามแบบ [CommonMark](https://commonmark.org) และ GitHub
+HTML ในข้อความจะแสดงเป็นตัวอักษร และลิงก์ไปที่ `javascript:` หรือแบบอื่นที่อันตรายจะไม่ถูกสร้าง
+จึงแสดงโพสต์จากผู้เยี่ยมชมได้อย่างปลอดภัย ถ้าเป็นข้อความที่ไว้ใจได้ใช้ `MarkdownHtml(text$, -1)` เพื่อให้ HTML ผ่านไปได้
+ภาษาไทยและข้อความ UTF-8 อื่นผ่านไปตามเดิม โมดูล `webnest_markdown` นำเข้าแยกเดี่ยวได้
+
+## ล็อกอินและความปลอดภัย
+
+```basic
+stored$ = PasswordHash(password$)                  ' เก็บค่านี้ ห้ามเก็บรหัสผ่านตรงๆ
+IF PasswordCheck(typed$, stored$) THEN             ' ตอนล็อกอิน
+    SessionRenew                                   ' เปลี่ยนรหัสเซสชันใหม่หลังล็อกอิน
+    SessionSet "user", name$
+END IF
+IF SessionGet("user") = "" THEN Redirect "/login"  ' หน้าเฉพาะสมาชิก
+SessionEnd                                         ' ออกจากระบบ
+```
+
+| | |
+|---|---|
+| `PasswordHash(password$, [rounds])` | PBKDF2-HMAC-SHA256 กับ salt แบบสุ่ม เก็บเป็นสตริงเดียว: `pbkdf2-sha256$100000$salt$hash` ใช้เวลาไม่ถึงหนึ่งวินาทีที่ 100000 รอบ |
+| `PasswordCheck(password$, stored$)` | -1 เมื่อรหัสผ่านตรงกับที่เก็บไว้ |
+| `SessionStart`, `SessionGet(name$)`, `SessionSet name$, value$`, `SessionEnd`, `SessionRenew` | ค่าที่เก็บบนเซิร์ฟเวอร์แยกตามเบราว์เซอร์ เบราว์เซอร์มีแค่รหัสสุ่มในคุกกี้ที่ลงลายเซ็นไว้ `SessionMaxAge seconds` (ค่าเริ่มต้นคือไม่ได้ใช้หนึ่งวัน) |
+| `CsrfField`, `CsrfCheck` | ช่องซ่อนที่มีโทเค็นของเซสชันสำหรับฟอร์ม และการตรวจโทเค็นนั้นตอน POST (รับจาก header `X-CSRF-Token` ได้ด้วย) |
+| `SetSignedCookie name$, value$, [maxAge]`, `SignedCookie(name$)` | คุกกี้ที่ไม่มีใครแก้ได้ `SignedCookie` ให้ `""` ถ้าถูกแก้หรือหมดอายุ |
+| `WebSecret key$` | กุญแจของลายเซ็น ถ้าไม่ตั้งจะสุ่มใหม่ทุกครั้งที่รันโปรแกรม |
+| `JwtMake(claims$, secret$, [seconds])`, `JwtCheck(token$, secret$)`, `JwtClaim(token$, name$)` | JSON Web Token ลงลายเซ็นแบบ HS256 พร้อม `exp` หลัง `seconds` วินาที |
+| `HmacSha256(key$, text$)`, `Pbkdf2Sha256(...)`, `SafeEqual(a$, b$)` | ส่วนประกอบ: HMAC, PBKDF2 และการเปรียบเทียบที่ใช้เวลาเท่ากันไม่ว่าต่างกันตรงไหน |
+| `RandomToken([bytes])`, `RandomBytes(count)`, `Uuid` | ค่าสุ่มจากตัวสุ่มของระบบ (`BCryptGenRandom` บน Windows, `/dev/urandom` บนระบบอื่น) |
+
+ฟอร์มที่มีโทเค็น:
+
+```basic
+IF Route("GET", "/new") THEN TemplateSet "csrf", CsrfField: ReplyTemplate "new.html"   ' ใส่ {{{csrf}}} ในฟอร์ม
+IF Route("POST", "/new") THEN
+    IF NOT CsrfCheck THEN ReplyStatus 403 ELSE ...
+END IF
+```
+
+## WebSocket
+
+```basic
+WebSocketRoute "/chat"
+DO WHILE WebOpen
+    IF Route("GET", "/") THEN ReplyHtml page$
+    IF SocketOpened("/chat") THEN SocketSend SocketId, "ยินดีต้อนรับ"
+    IF SocketMessage("/chat") THEN SocketBroadcast SocketText, "/chat"
+    IF SocketClosed("/chat") THEN PRINT "ซ็อกเก็ต"; SocketId; "ปิดแล้ว:"; SocketCloseCode
+LOOP
+```
+
+คำขอที่ขอเปิด WebSocket ไปยัง path ของ `WebSocketRoute` จะได้คำตอบ `101` และการเชื่อมต่อจะเปิดค้างไว้
+เหตุการณ์ของมันเข้ามาในลูปเดียวกับคำขอ: `SocketOpened`, `SocketMessage` และ `SocketClosed`
+(ใส่รูปแบบ path ได้ และใช้ `:name` ได้) พร้อม `SocketId`, `SocketText`, `SocketBinary` และ `SocketPath`
+ขณะที่ `SocketOpened` เป็น -1 คำขอที่เปิดซ็อกเก็ตคือคำขอปัจจุบัน (`Cookie`, `QueryField`, `SessionGet` ใช้ได้)
+โปรแกรมจึงปฏิเสธได้ด้วย `SocketClose`
+
+| | |
+|---|---|
+| `SocketSend id, text$`, `SocketSendBinary id, bytes$` | ส่งถึงซ็อกเก็ตเดียว |
+| `SocketBroadcast text$, [pattern$]` | ส่งถึงทุกซ็อกเก็ตที่เปิดอยู่ (ของ path นั้น) |
+| `SocketClose id, [code], [reason$]` | ปิดซ็อกเก็ต (1000 ถ้าไม่ระบุ) |
+| `SocketCount([pattern$])` | จำนวนที่เปิดอยู่ |
+| `SocketMaxMessage bytes` | ข้อความที่ใหญ่กว่านี้ทำให้ซ็อกเก็ตถูกปิดด้วย 1009 (ค่าเริ่มต้น 1 MB) |
+
+webnest รับเฉพาะเฟรมที่มี mask ต่อเฟรมที่แบ่งส่งให้ ตอบ ping ตรวจว่าข้อความเป็น UTF-8 และทำขั้นตอนปิดให้ครบ
+หน้าเว็บของเว็บไซต์อื่นเปิดซ็อกเก็ตไม่ได้ (`Origin` ต้องตรงกับ `Host`) เว้นแต่ใช้ `WebSocketRoute "/chat", -1`
+เปิดพร้อมกันได้ถึง 256 ซ็อกเก็ต
+
 ## ใช้คู่กับหน้าต่างหรืองานอื่น
 
 `WebOpen` รอคำขอถัดไป ส่วน `WebPoll` ไม่รอเลย โปรแกรมจึงเสิร์ฟเว็บไปพร้อมกับทำงานอื่นในลูปเดียวกันได้
@@ -142,14 +261,16 @@ LOOP
 
 ## ทำอะไรได้และไม่ได้
 
-webnest ใช้ HTTP/1.1 ตอบหนึ่งคำขอต่อหนึ่งการเชื่อมต่อ และเปิดการเชื่อมต่อพร้อมกันได้ถึง 64 ช่อง
+webnest ใช้ HTTP/1.1 ตอบหนึ่งคำขอต่อหนึ่งการเชื่อมต่อ เปิดการเชื่อมต่อพร้อมกันได้ถึง 64 ช่อง และ WebSocket ได้อีก 256 ช่อง
 พอสำหรับเครื่องมือ แดชบอร์ด API ในเครื่อง งานโรงเรียน และเว็บไซต์เล็กๆ แต่ไม่ทำ HTTPS เอง
 ถ้าจะเปิดให้คนจากอินเทอร์เน็ตเข้า ให้วางไว้หลัง proxy เช่น Caddy หรือ nginx
+เซสชันเก็บไว้ในหน่วยความจำ จึงหายไปเมื่อโปรแกรมจบ และคำขอถูกตอบทีละคำขอ คำขอที่ช้า (เช่น `PasswordHash`) จึงทำให้คำขออื่นรอ
 
 ## การทดสอบ
 
 `tests/cases` มีโปรแกรมที่เปิดเซิร์ฟเวอร์แล้วคุยกับมันผ่านการเชื่อมต่อจริง CI รันด้วย conformance runner ของ QBNex
-บน Windows, Linux และ macOS
+บน Windows, Linux และ macOS ค่าทดสอบมาจาก RFC 4231 (HMAC), RFC 7914 (PBKDF2), RFC 7515 (JWS) และ RFC 6455 (WebSocket)
+และ Markdown ตรวจเทียบกับ markdown-it ส่วน `wsclient.bas` ใช้โมดูล `ws` ของ QBNex 2.4.1 ขึ้นไป (ตัว webnest เองต้องการแค่ 2.3.2)
 
 ```sh
 cargo run --release -p qbnex-conformance -- --qb ./qb --cases ../webnest/tests/cases

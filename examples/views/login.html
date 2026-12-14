@@ -1,0 +1,8 @@
+<h1>Log in</h1>
+{{#if error}}<p class="error">{{error}}</p>{{/if}}
+<form method="post" action="/login">
+  {{{csrf}}}
+  <p><input name="user" placeholder="Name" value="{{name}}"></p>
+  <p><input name="password" type="password" placeholder="Password"></p>
+  <p><button>Log in</button></p>
+</form>

@@ -1,0 +1,123 @@
+== headings
+<h1>One</h1>
+<h2>Two</h2>
+<h6>Six</h6>
+<p>####### seven
+#tag</p>
+<h1>Under</h1>
+<h2>Also</h2>
+== paragraphs and breaks
+<p>First line
+same paragraph</p>
+<p>hard<br>
+break and<br>
+another</p>
+== emphasis
+<p><em>em</em> <em>em</em> <strong>strong</strong> <strong>strong</strong> <em><strong>both</strong></em> <s>gone</s></p>
+<p>snake_case_name 2<em>3</em>4 a * b</p>
+<p><em>a <strong>b</strong> c</em> <strong>a <em>b</em> c</strong> <em><strong><strong>x</strong></strong></em></p>
+== code
+<p>Use <code>PRINT</code> or <code>a`b</code> here.</p>
+<pre><code class="language-basic">PRINT &quot;&lt;hi&gt;&quot; &amp; x
+</code></pre>
+<pre><code>indented &lt;code&gt;
+</code></pre>
+<pre><code>no language
+</code></pre>
+== links and images
+<p><a href="https://github.com/thirawat27/QBNex" title="the compiler">QBNex</a> and <img src="logo.png" alt="a logo"></p>
+<p><a href="https://example.com/?a=1&amp;b=2">https://example.com/?a=1&amp;b=2</a> <a href="mailto:ann@example.com">ann@example.com</a> <a href="/a%20b">x</a></p>
+<p>[bad](javascript:alert(1)) <a href="/%E0%B8%A7%E0%B8%B4%E0%B8%81%E0%B8%B4">ไทย</a></p>
+== lists
+<ul>
+<li>one</li>
+<li>two
+<ul>
+<li>nested
+<ul>
+<li>deeper</li>
+</ul>
+</li>
+</ul>
+</li>
+<li>three</li>
+</ul>
+<ol>
+<li>first</li>
+<li>second</li>
+</ol>
+<ol start="7">
+<li>seven</li>
+<li>eight</li>
+</ol>
+<ul>
+<li>
+<p>loose</p>
+</li>
+<li>
+<p>list</p>
+</li>
+</ul>
+== block quotes
+<blockquote>
+<p>A quote</p>
+<ul>
+<li>with a list</li>
+</ul>
+<blockquote>
+<p>nested
+lazy line</p>
+</blockquote>
+</blockquote>
+<blockquote>
+<h1>heading in a quote</h1>
+</blockquote>
+== tables
+<table>
+<thead>
+<tr>
+<th style="text-align:left">Name</th>
+<th style="text-align:right">Age</th>
+<th style="text-align:center">City</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">Ann</td>
+<td style="text-align:right">30</td>
+<td style="text-align:center">Bangkok</td>
+</tr>
+<tr>
+<td style="text-align:left">Bo | Co</td>
+<td style="text-align:right"><code>x</code></td>
+<td style="text-align:center"></td>
+</tr>
+</tbody>
+</table>
+<p>not | a table</p>
+== rules
+<hr>
+<hr>
+<hr>
+== raw HTML is text
+<p>&lt;script&gt;alert(1)&lt;/script&gt;</p>
+<p>&lt;b&gt;bold&lt;/b&gt; &amp; &quot;quotes&quot; 5 &gt; 3</p>
+== Thai
+<h1>สวัสดี</h1>
+<p>ภาษาไทย <strong>ตัวหนา</strong> และ <em>ตัวเอียง</em> กับ <code>โค้ด</code></p>
+<ul>
+<li>หนึ่ง</li>
+<li>สอง</li>
+</ul>
+== raw HTML let through
+<div class="x">
+block
+</div>
+<p>a <b>b</b> [c](javascript:x)</p>
+
+== CRLF line ends and a BOM
+<h1>A</h1>
+<p>b
+c</p>
+== empty
+[]

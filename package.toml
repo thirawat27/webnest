@@ -1,13 +1,16 @@
 [package]
 name = "webnest"
-version = "0.1.0"
-description = "Web servers and JSON APIs as plain BASIC statements: routes, parameters, forms, cookies, redirects and files of a folder"
+version = "0.2.0"
+description = "Web servers, JSON APIs and WebSockets as plain BASIC statements: routes, forms, cookies, files, templates, Markdown, logins with sessions, password hashes, CSRF and JWT"
 license = "MIT"
 repository = "https://github.com/thirawat27/webnest"
 homepage = "https://github.com/thirawat27/webnest"
-keywords = ["web", "http", "server", "api", "rest"]
+keywords = ["web", "http", "server", "api", "websocket", "template", "markdown", "session", "jwt", "password"]
 qbnex = ">=2.3.2"
 abi = 1
 
 [modules]
 webnest = "bas/webnest.bas"
+webnest_template = "bas/webnest_template.bas"
+webnest_markdown = "bas/webnest_markdown.bas"
+webnest_crypto = "bas/webnest_crypto.bas"

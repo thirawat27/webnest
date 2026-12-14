@@ -1,0 +1,7 @@
+<h1>Write a post</h1>
+<form method="post" action="/new">
+  {{{csrf}}}
+  <p><input name="title" placeholder="Title"></p>
+  <p><textarea name="body" rows="12" placeholder="Markdown: **bold**, *italic*, [links](https://example.com), lists, tables, ```code```"></textarea></p>
+  <p><button>Publish</button></p>
+</form>
