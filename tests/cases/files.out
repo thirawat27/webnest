@@ -1,0 +1,37 @@
+open after stop: 0 
+#1 HTTP/1.1 200 OK
+  Content-Type: text/html; charset=utf-8
+  <p>index</p>
+#2 HTTP/1.1 200 OK
+  Content-Type: text/css; charset=utf-8
+  p{}
+#3 HTTP/1.1 301 Moved Permanently
+  Content-Type: text/plain; charset=utf-8
+  Location: /sub/
+#4 HTTP/1.1 200 OK
+  Content-Type: text/html; charset=utf-8
+  <p>sub</p>
+#5 HTTP/1.1 200 OK
+  Content-Type: text/plain; charset=utf-8
+  with a space
+#6 HTTP/1.1 404 Not Found
+  Content-Type: text/plain; charset=utf-8
+  404 Not Found
+#7 HTTP/1.1 404 Not Found
+  Content-Type: text/plain; charset=utf-8
+  404 Not Found
+#8 HTTP/1.1 404 Not Found
+  Content-Type: text/plain; charset=utf-8
+  404 Not Found
+#9 HTTP/1.1 404 Not Found
+  Content-Type: text/plain; charset=utf-8
+  404 Not Found
+#10 HTTP/1.1 404 Not Found
+  Content-Type: text/plain; charset=utf-8
+  404 Not Found
+#11 HTTP/1.1 200 OK
+  Content-Type: text/css; charset=utf-8
+#12 HTTP/1.1 200 OK
+  Content-Type: text/plain; charset=utf-8
+  a route
+served: 12 

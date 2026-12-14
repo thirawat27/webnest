@@ -1,0 +1,13 @@
+[package]
+name = "webnest"
+version = "0.1.0"
+description = "Web servers and JSON APIs as plain BASIC statements: routes, parameters, forms, cookies, redirects and files of a folder"
+license = "MIT"
+repository = "https://github.com/thirawat27/webnest"
+homepage = "https://github.com/thirawat27/webnest"
+keywords = ["web", "http", "server", "api", "rest"]
+qbnex = ">=2.3.2"
+abi = 1
+
+[modules]
+webnest = "bas/webnest.bas"

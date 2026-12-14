@@ -1,0 +1,88 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # The package the way people use it: QBNex is built from its main branch, the package
+  # is installed with qbit, the examples are compiled, and every program in tests/cases
+  # is run by the QBNex conformance runner against its .out.
+  programs:
+    name: Programs (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Linux x64,   os: ubuntu-latest }
+          - { name: Windows x64, os: windows-latest }
+          - { name: macOS arm64, os: macos-latest }
+    env:
+      QBNEX_CI: "1"
+      QBNEX_SKIP_PACKAGES: "1"
+      QBIT_NO_UPDATE_CHECK: "1"
+      QBNEX_PACKAGES: ${{ github.workspace }}/store
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: webnest
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: thirawat27/QBNex
+          ref: main
+          persist-credentials: false
+          path: qbnex
+
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: for i in 1 2 3 4 5; do sudo apt-get -o Acquire::Retries=5 update && sudo apt-get -o Acquire::Retries=5 install -y libasound2-dev libudev-dev libxkbcommon-dev libx11-dev pkg-config fonts-dejavu-core fonts-thai-tlwg && ok=1 && break; sleep 20; done; [ -n "${ok:-}" ]
+
+      - name: Install Rust toolchain
+        shell: bash
+        run: cd qbnex && rustup toolchain install
+
+      - name: Build QBNex (Linux)
+        if: runner.os == 'Linux'
+        working-directory: qbnex
+        run: bash ./scripts/setup_lnx.sh
+
+      - name: Build QBNex (macOS)
+        if: runner.os == 'macOS'
+        working-directory: qbnex
+        run: bash ./scripts/setup_osx.command
+
+      - name: Build QBNex (Windows)
+        if: runner.os == 'Windows'
+        working-directory: qbnex
+        shell: cmd
+        run: scripts\setup_win.cmd
+
+      - name: Install the package and compile the examples
+        shell: bash
+        run: |
+          set -e
+          x=; [ "$RUNNER_OS" = "Windows" ] && x=.exe
+          "qbnex/qbit$x" install ./webnest --quiet
+          for f in webnest/examples/*.bas; do
+            "$PWD/qbnex/qb$x" "$PWD/$f" -o "$PWD/$(basename "$f" .bas)$x"
+          done
+
+      - name: Run the programs
+        shell: bash
+        run: |
+          qb=$PWD/qbnex/qb; [ "$RUNNER_OS" = "Windows" ] && qb=$PWD/qbnex/qb.exe
+          cd qbnex
+          cargo run --locked --release -p qbnex-conformance -- --qb "$qb" --cases ../webnest/tests/cases --timeout 120

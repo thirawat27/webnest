@@ -1,0 +1,66 @@
+' The SUBs of the test client (client.bi holds its variables).
+SUB Ask (raw AS STRING)
+    tcN = tcN + 1
+    tcConn(tcN) = _OPENCLIENT("TCP/IP:" + LTRIM$(STR$(WebPort)) + ":127.0.0.1")
+    IF tcConn(tcN) = 0 THEN PRINT "cannot connect": SYSTEM 1
+    PUT #tcConn(tcN), , raw
+END SUB
+
+' A GET request for path.
+SUB AskGet (path AS STRING)
+    Ask "GET " + path + " HTTP/1.1" + CHR$(13) + CHR$(10) + "Host: test" + CHR$(13) + CHR$(10) + CHR$(13) + CHR$(10)
+END SUB
+
+' A request with a body.
+SUB AskBody (verb AS STRING, path AS STRING, content AS STRING, extra AS STRING)
+    DIM crlf AS STRING
+    crlf = CHR$(13) + CHR$(10)
+    Ask verb + " " + path + " HTTP/1.1" + crlf + "Host: test" + crlf + extra + "Content-Length: " + LTRIM$(STR$(LEN(content))) + crlf + crlf + content
+END SUB
+
+' Reads what arrived; -1 when every request has its whole answer.
+FUNCTION Pump%
+    DIM i AS LONG, a AS STRING, all AS LONG
+    all = -1
+    FOR i = 1 TO tcN
+        IF NOT tcDone(i) THEN
+            GET #tcConn(i), , a
+            tcGot(i) = tcGot(i) + a
+            IF _CONNECTED(tcConn(i)) = 0 THEN
+                GET #tcConn(i), , a
+                tcGot(i) = tcGot(i) + a
+                CLOSE tcConn(i): tcDone(i) = -1
+            ELSE
+                all = 0
+            END IF
+        END IF
+    NEXT
+    Pump% = all
+END FUNCTION
+
+' Prints the answer of request n: status, the headers named in keep
+' ("location|set-cookie"), and the body.
+SUB Show (n AS LONG, keep AS STRING)
+    DIM g AS STRING, he AS LONG, p AS LONG, q AS LONG, ln AS STRING, k AS STRING
+    g = tcGot(n)
+    he = INSTR(g, CHR$(13) + CHR$(10) + CHR$(13) + CHR$(10))
+    IF he = 0 THEN PRINT "#"; LTRIM$(STR$(n)); " (no answer)": EXIT SUB
+    p = INSTR(g, CHR$(13) + CHR$(10))
+    PRINT "#" + LTRIM$(STR$(n)) + " " + LEFT$(g, p - 1)
+    p = p + 2
+    DO WHILE p < he
+        q = INSTR(p, g, CHR$(13) + CHR$(10))
+        ln = MID$(g, p, q - p)
+        k = LCASE$(LEFT$(ln, INSTR(ln, ":") - 1))
+        IF INSTR("|" + keep + "|", "|" + k + "|") THEN PRINT "  " + ln
+        p = q + 2
+    LOOP
+    IF MID$(g, he + 4) <> "" THEN PRINT "  " + MID$(g, he + 4)
+END SUB
+
+SUB ShowAll (keep AS STRING)
+    DIM i AS LONG
+    FOR i = 1 TO tcN
+        Show i, keep
+    NEXT
+END SUB

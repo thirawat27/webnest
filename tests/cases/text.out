@@ -1,0 +1,21 @@
+&lt;a href=&quot;x&quot;&gt;Tom &amp; Jerry&#39;s&lt;/a&gt;
+"say \"hi\" \\ \n\t\u0001ไทย"
+{"name":"Ann","age":30}
+a%20b%26c%3Dd%2F%C3%A9~ok
+a b&c=d/é~ok%zz%4
+a+b
+index.HTML text/html; charset=utf-8
+app.js text/javascript; charset=utf-8
+data.json application/json; charset=utf-8
+logo.png image/png
+photo.jpeg image/jpeg
+font.woff2 font/woff2
+noext application/octet-stream
+a.b.svg image/svg+xml
+ 200 OK
+ 201 Created
+ 304 Not Modified
+ 404 Not Found
+ 500 Internal Server Error
+ 299 Status
+port before Web: 0  poll: 0 
