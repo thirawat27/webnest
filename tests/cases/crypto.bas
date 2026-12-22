@@ -21,6 +21,9 @@ PRINT Pbkdf2Sha256("Password", "NaCl", 80000, 64)
 PRINT Pbkdf2Sha256("password", "salt", 4096, 32)
 PRINT Pbkdf2Sha256(STRING$(100, "p"), "salt", 2, 20)
 
+PRINT Pbkdf2Sha256("", "salt", 2, 32)
+PRINT Pbkdf2Sha256("password", "", 2, 32)
+
 PRINT "passwords"
 h$ = PasswordHash("correct horse ไทย", 1000)
 PRINT LEFT$(h$, 19); " parts:"; Parts(h$, "$"); " salt:"; LEN(Base64_Decode(PartOf$(h$, 3))); " key:"; LEN(Base64_Decode(PartOf$(h$, 4)))
@@ -73,6 +76,12 @@ e$ = JwtMake(claims$, "k", 3600)
 PRINT "for an hour:"; JwtCheck(e$, "k"); VAL(JwtClaim(e$, "exp")) - VAL(JwtClaim(e$, "iat")); VAL(JwtClaim(e$, "iat")) > 1700000000; " "; JwtClaim(e$, "sub")
 e$ = JwtMake("", "k", 60)
 PRINT "empty claims:"; JwtCheck(e$, "k"); VAL(JwtClaim(e$, "exp")) - VAL(JwtClaim(e$, "iat"))
+past$ = JwtMake(claims$, "k", -5)
+PRINT "expired 5 seconds ago:"; JwtCheck(past$, "k"); VAL(JwtClaim(past$, "exp")) - VAL(JwtClaim(past$, "iat"))
+PRINT "never expires: ["; JwtClaim(JwtMake(claims$, "k", 0), "exp"); "]"
+' a claim with dots in its name, and one inside another
+n$ = JwtMake("{" + JsonPair("https://a.b/role", JsonText("admin")) + "," + JsonPair("user", "{" + JsonPair("id", "7") + "}") + "}", "k")
+PRINT "names: "; JwtClaim(n$, "https://a.b/role"); " "; JwtClaim(n$, "user.id")
 ' RFC 7515 A.1: the signature, and the token is expired (exp is 2011)
 key$ = Base64_Decode("AyM1SysPpbyDfgZld3umj1qzKObwVMkoqQ-EstJQLr_T-1qS0gZH75aKtMN3Yj0iPS4hcgUuTwjAzZr1Z9CAow")
 in$ = "eyJ0eXAiOiJKV1QiLA0KICJhbGciOiJIUzI1NiJ9.eyJpc3MiOiJqb2UiLA0KICJleHAiOjEzMDA4MTkzODAsDQogImh0dHA6Ly9leGFtcGxlLmNvbS9pc19yb290Ijp0cnVlfQ"

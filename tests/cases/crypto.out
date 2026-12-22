@@ -11,6 +11,8 @@ PBKDF2-HMAC-SHA256 (RFC 7914)
 4ddcd8f60b98be21830cee5ef22701f9641a4418d04c0414aeff08876b34ab56a1d425a1225833549adb841b51c9b3176a272bdebba1d078478f62b397f33c8d
 c5e478d59288c841aa530db6845c4c8d962893a001ce4e11a4963873aa98134a
 7fb39a0c2291de62231e50ab5f6805b83bab9744
+62384466264daadc4144018c6bd864648272b34da8980d31521ffcce92ae003b
+8bc2f9167a81cdcfad1235cd9047f1136271c1f978fcfcb35e22dbeafa4634f6
 passwords
 pbkdf2-sha256$1000$ parts: 4  salt: 16  key: 32 
 right:-1  wrong: 0  empty: 0 
@@ -34,5 +36,8 @@ none: 0
 exp 2100:-1  exp 2001: 0  nbf 2100: 0 
 for an hour:-1  3600 -1  ann
 empty claims:-1  60 
+expired 5 seconds ago: 0 -5 
+never expires: []
+names: admin 7
 dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk
 RFC 7515: 0  joe 1300819380

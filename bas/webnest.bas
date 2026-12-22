@@ -44,9 +44,15 @@ DIM SHARED wngHost AS LONG, wngPort AS LONG, wngOpen AS LONG, wngStop AS LONG, w
 DIM SHARED wngMaxBody AS LONG, wngTimeout AS DOUBLE, wngServed AS LONG
 DIM SHARED wngFilesAt AS STRING, wngFilesDir AS STRING
 
-' the connections: handle, bytes read, when it opened, bytes the request needs
+' the connections: handle, bytes read, when it opened, bytes the request
+' needs, -1 when it is refused and only read empty, when bytes came last
 DIM SHARED wngConn(1 TO 64) AS LONG, wngBuf(1 TO 64) AS STRING
 DIM SHARED wngSince(1 TO 64) AS DOUBLE, wngNeed(1 TO 64) AS LONG
+DIM SHARED wngRefused(1 TO 64) AS LONG, wngLast(1 TO 64) AS DOUBLE
+
+' the turn: when it began (TIMER), the connection taken last, -1 when the
+' sockets come before the requests
+DIM SHARED wngNow AS DOUBLE, wngConnNext AS LONG, wngSockFirst AS LONG
 
 ' the request being answered
 DIM SHARED wngCur AS LONG, wngHandle AS LONG, wngReplied AS LONG
@@ -60,12 +66,16 @@ DIM SHARED wngStatus AS LONG, wngOutHeaders AS STRING
 
 ' WebSockets: the routes that take them; the sockets: state (0 free, 1 open,
 ' 2 closing, 3 ended), connection, id, path, bytes read, the message being
-' joined from fragments, when closing began, the close code
+' joined from fragments, when closing began, the close code, where the next
+' frame starts in the bytes read, -1 when whole frames may be left there,
+' when bytes went over it last, when it was read last
 CONST wngMaxSockets = 256
 DIM SHARED wngWsN AS LONG, wngWsRoute(1 TO 32) AS STRING, wngWsAnyOrigin(1 TO 32) AS LONG
 DIM SHARED wngSkState(1 TO 256) AS LONG, wngSkConn(1 TO 256) AS LONG, wngSkId(1 TO 256) AS LONG
 DIM SHARED wngSkPath(1 TO 256) AS STRING, wngSkBuf(1 TO 256) AS STRING, wngSkFrag(1 TO 256) AS STRING
 DIM SHARED wngSkFragOp(1 TO 256) AS LONG, wngSkSince(1 TO 256) AS DOUBLE, wngSkCode(1 TO 256) AS LONG
+DIM SHARED wngSkPos(1 TO 256) AS LONG, wngSkMore(1 TO 256) AS LONG
+DIM SHARED wngSkLast(1 TO 256) AS DOUBLE, wngSkRead(1 TO 256) AS DOUBLE
 DIM SHARED wngSkLastId AS LONG, wngSkNext AS LONG, wngSkMax AS LONG
 
 ' the socket event being answered: kind (0 none, 1 opened, 2 message,
@@ -120,27 +130,22 @@ END FUNCTION
 '       ... the widgets ...
 '   LOOP
 FUNCTION WebPoll%
-    DIM i AS LONG, k AS LONG
     WebPoll% = 0
     wnFinish
     wngEvKind = 0
     IF NOT wngOpen THEN EXIT FUNCTION
     IF wngStop THEN WebClose: EXIT FUNCTION
+    wngNow = TIMER(.001)
     wnAccept
-    FOR i = 1 TO wngMaxConns
-        IF wngConn(i) THEN
-            IF wnRead(i) THEN
-                IF wnStart(i) THEN WebPoll% = -1: EXIT FUNCTION
-            END IF
-        END IF
-    NEXT
-    ' the sockets, from a different one each time so every one has its turn
-    FOR k = 1 TO wngMaxSockets
-        i = ((wngSkNext + k - 1) MOD wngMaxSockets) + 1
-        IF wngSkState(i) THEN
-            IF wnSockPoll(i) THEN wngSkNext = i: WebPoll% = -1: EXIT FUNCTION
-        END IF
-    NEXT
+    ' requests and socket events take turns, so many of one never hold up the
+    ' other
+    IF wngSockFirst THEN
+        IF wnPollSockets THEN WebPoll% = -1: EXIT FUNCTION
+        IF wnPollRequests THEN WebPoll% = -1
+    ELSE
+        IF wnPollRequests THEN WebPoll% = -1: EXIT FUNCTION
+        IF wnPollSockets THEN WebPoll% = -1
+    END IF
 END FUNCTION
 
 ' Ends the server after the request being answered: WebOpen gives 0.
@@ -154,7 +159,7 @@ SUB WebClose
     DIM i AS LONG
     wnFinish
     FOR i = 1 TO wngMaxConns
-        IF wngConn(i) THEN CLOSE wngConn(i): wngConn(i) = 0: wngBuf(i) = ""
+        wnDrop i
     NEXT
     FOR i = 1 TO wngMaxSockets
         IF wngSkState(i) = 1 THEN wnSockFrame i, 8, wnCloseBody$(1001, "")
@@ -234,7 +239,8 @@ FUNCTION Param$ (key AS STRING)
 END FUNCTION
 
 ' A value of the query string (/search?q=cat gives QueryField("q") = "cat"),
-' decoded; whenMissing when it is not there.
+' decoded; whenMissing when it is not there. VAL of text from outside can stop
+' the program: VAL("&H" and 17 digits) is an Overflow error.
 FUNCTION QueryField$ (name AS STRING, OPTIONAL whenMissing AS STRING = "")
     QueryField$ = wnField$(wngQuery, name, whenMissing)
 END FUNCTION
@@ -270,7 +276,7 @@ FUNCTION Cookie$ (name AS STRING)
         part = LTRIM$(RTRIM$(MID$(c, p, q - p)))
         eq = INSTR(part, "=")
         IF eq > 0 THEN
-            IF LEFT$(part, eq - 1) = name THEN Cookie$ = UrlDecode$(MID$(part, eq + 1)): EXIT FUNCTION
+            IF LEFT$(part, eq - 1) = name THEN Cookie$ = UrlDecode$(MID$(part, eq + 1), 0): EXIT FUNCTION
         END IF
         p = q + 1
     LOOP
@@ -320,21 +326,18 @@ SUB ReplyJson (json AS STRING)
 END SUB
 
 ' Answers with a file; its type comes from its extension. A file that is not
-' there is answered 404.
+' there is answered 404, one that cannot be read now (another program has it
+' locked) 503.
 SUB ReplyFile (file AS STRING)
-    DIM f AS LONG, data AS STRING
+    DIM data AS STRING
     IF NOT _FILEEXISTS(file) THEN ReplyStatus 404: EXIT SUB
-    f = FREEFILE
-    OPEN file FOR BINARY AS #f
-    data = SPACE$(LOF(f))
-    GET #f, , data
-    CLOSE #f
+    IF NOT wnReadFile(file, data) THEN ReplyStatus 503: EXIT SUB
     wnSend MimeType$(file), data
 END SUB
 
 ' Answers with the page of a template file (see Template): its values come
 ' from TemplateSet, TemplateRow and TemplateField. A file that is not there
-' is answered 500.
+' (or cannot be read) is answered 500.
 SUB ReplyTemplate (file AS STRING)
     DIM page AS STRING
     page = Template$(file)
@@ -345,9 +348,11 @@ END SUB
 ' Answers with status and its text as the page: ReplyStatus 404, or
 ' ReplyStatus 403, "Members only".
 SUB ReplyStatus (status AS LONG, OPTIONAL text AS STRING = "")
+    DIM t AS STRING
+    t = text
+    IF t = "" THEN t = LTRIM$(STR$(status)) + " " + StatusText$(status)
     wngStatus = status
-    IF text = "" THEN text = LTRIM$(STR$(status)) + " " + StatusText$(status)
-    wnSend "text/plain; charset=utf-8", text
+    wnSend "text/plain; charset=utf-8", t
 END SUB
 
 ' Sends the browser to url (303 See Other: after a POST the browser asks for
@@ -364,17 +369,21 @@ SUB SetStatus (status AS LONG)
 END SUB
 
 ' A header line of the next Reply: SetHeader "Cache-Control", "no-store".
+' Line ends in it are left out: a value that came from the browser must not
+' start a header of its own.
 SUB SetHeader (name AS STRING, value AS STRING)
-    wngOutHeaders = wngOutHeaders + name + ": " + value + CHR$(13) + CHR$(10)
+    wngOutHeaders = wngOutHeaders + wnOneLine$(name + ": " + value) + CHR$(13) + CHR$(10)
 END SUB
 
 ' A cookie the browser keeps and sends back (Cookie). maxAge in seconds; 0
-' keeps it until the browser closes, -1 removes it.
+' keeps it until the browser closes, -1 removes it. Behind a proxy that says
+' the browser used https (X-Forwarded-Proto) the cookie is Secure.
 SUB SetCookie (name AS STRING, value AS STRING, OPTIONAL maxAge AS LONG = 0)
     DIM c AS STRING
     c = name + "=" + UrlEncode$(value) + "; Path=/; HttpOnly; SameSite=Lax"
     IF maxAge > 0 THEN c = c + "; Max-Age=" + LTRIM$(STR$(maxAge))
     IF maxAge < 0 THEN c = c + "; Max-Age=0"
+    IF LEFT$(LCASE$(RequestHeader$("x-forwarded-proto")), 5) = "https" THEN c = c + "; Secure"
     SetHeader "Set-Cookie", c
 END SUB
 
@@ -753,15 +762,19 @@ FUNCTION StatusText$ (status AS LONG)
         CASE 405: StatusText$ = "Method Not Allowed"
         CASE 408: StatusText$ = "Request Timeout"
         CASE 409: StatusText$ = "Conflict"
+        CASE 410: StatusText$ = "Gone"
         CASE 411: StatusText$ = "Length Required"
         CASE 413: StatusText$ = "Content Too Large"
         CASE 415: StatusText$ = "Unsupported Media Type"
         CASE 422: StatusText$ = "Unprocessable Content"
         CASE 426: StatusText$ = "Upgrade Required"
         CASE 429: StatusText$ = "Too Many Requests"
+        CASE 431: StatusText$ = "Request Header Fields Too Large"
         CASE 500: StatusText$ = "Internal Server Error"
         CASE 501: StatusText$ = "Not Implemented"
+        CASE 502: StatusText$ = "Bad Gateway"
         CASE 503: StatusText$ = "Service Unavailable"
+        CASE 504: StatusText$ = "Gateway Timeout"
         CASE ELSE: StatusText$ = "Status"
     END SELECT
 END FUNCTION
@@ -770,7 +783,36 @@ END FUNCTION
 ' The module's own
 '-------------------------------------------------------------------------------
 
-' Takes the connections that are waiting, while there is room.
+' -1 when a request is whole and is the current one now. The connections are
+' looked at from the one after the last taken, so every one has its turn.
+FUNCTION wnPollRequests%
+    DIM i AS LONG, k AS LONG
+    wnPollRequests% = 0
+    FOR k = 1 TO wngMaxConns
+        i = ((wngConnNext + k - 1) MOD wngMaxConns) + 1
+        IF wngConn(i) THEN
+            IF wnRead(i) THEN
+                IF wnStart(i) THEN wngConnNext = i: wngSockFirst = -1: wnPollRequests% = -1: EXIT FUNCTION
+            END IF
+        END IF
+    NEXT
+END FUNCTION
+
+' -1 when a socket has an event, the current one now; from a different socket
+' each time so every one has its turn.
+FUNCTION wnPollSockets%
+    DIM i AS LONG, k AS LONG
+    wnPollSockets% = 0
+    FOR k = 1 TO wngMaxSockets
+        i = ((wngSkNext + k - 1) MOD wngMaxSockets) + 1
+        IF wngSkState(i) THEN
+            IF wnSockPoll(i) THEN wngSkNext = i: wngSockFirst = 0: wnPollSockets% = -1: EXIT FUNCTION
+        END IF
+    NEXT
+END FUNCTION
+
+' Takes the connections that are waiting, while there is room. When there is
+' none, a connection that sent nothing for a second makes room.
 SUB wnAccept
     DIM c AS LONG, i AS LONG, slot AS LONG
     DO
@@ -778,43 +820,153 @@ SUB wnAccept
         FOR i = 1 TO wngMaxConns
             IF wngConn(i) = 0 THEN slot = i: EXIT FOR
         NEXT
+        IF slot = 0 THEN slot = wnIdleConn&
         IF slot = 0 THEN EXIT SUB
         c = _OPENCONNECTION(wngHost)
         IF c = 0 THEN EXIT SUB
-        wngConn(slot) = c: wngBuf(slot) = "": wngNeed(slot) = 0: wngSince(slot) = TIMER(.001)
+        wnDrop slot
+        wngConn(slot) = c: wngSince(slot) = wngNow
     LOOP
 END SUB
 
+' The connection that has been open longest (more than a second) and sent
+' nothing; 0 when there is none.
+FUNCTION wnIdleConn&
+    DIM i AS LONG, a AS STRING, longest AS DOUBLE
+    wnIdleConn& = 0
+    longest = 1
+    FOR i = 1 TO wngMaxConns
+        IF wngBuf(i) = "" THEN
+            GET #wngConn(i), , a
+            IF LEN(a) THEN
+                IF wngRefused(i) THEN wngLast(i) = wngNow ELSE wngBuf(i) = a
+            ELSEIF wnSince#(wngSince(i)) > longest THEN
+                longest = wnSince#(wngSince(i)): wnIdleConn& = i
+            END IF
+        END IF
+    NEXT
+END FUNCTION
+
 ' Reads what connection i sent; -1 when its request is whole.
 FUNCTION wnRead% (i AS LONG)
-    DIM a AS STRING, he AS LONG, cl AS STRING, head AS STRING, n AS DOUBLE
+    DIM a AS STRING, he AS LONG, head AS STRING, n AS DOUBLE, status AS LONG
     wnRead% = 0
     GET #wngConn(i), , a
+    IF wngRefused(i) THEN
+        IF LEN(a) THEN wngLast(i) = wngNow
+        IF _CONNECTED(wngConn(i)) = 0 OR wnSince#(wngLast(i)) > 0.5 OR wnSince#(wngSince(i)) > wngTimeout THEN wnDrop i
+        EXIT FUNCTION
+    END IF
     IF LEN(a) THEN wngBuf(i) = wngBuf(i) + a
     IF wngNeed(i) = 0 THEN
         he = INSTR(wngBuf(i), CHR$(13) + CHR$(10) + CHR$(13) + CHR$(10))
-        IF he = 0 THEN
-            IF LEN(wngBuf(i)) > 65536 THEN wnRefuse i, 431, "Request Header Fields Too Large": EXIT FUNCTION
-        ELSE
-            head = LCASE$(LEFT$(wngBuf(i), he))
-            IF INSTR(head, CHR$(10) + "transfer-encoding:") THEN wnRefuse i, 411, StatusText$(411): EXIT FUNCTION
-            cl = wnHeadValue$(head, "content-length")
-            n = VAL(cl)
-            IF n < 0 OR n > wngMaxBody THEN wnRefuse i, 413, StatusText$(413): EXIT FUNCTION
+        IF he > 65536 OR (he = 0 AND LEN(wngBuf(i)) > 65536) THEN wnRefuse i, 431: EXIT FUNCTION
+        IF he THEN
+            head = LCASE$(LEFT$(wngBuf(i), he + 1))
+            status = wnHeadStatus(head, n)
+            IF status THEN wnRefuse i, status: EXIT FUNCTION
             wngNeed(i) = he + 3 + n
+            ' a client that asks first sends the body only after this
+            IF LEN(wngBuf(i)) < wngNeed(i) AND wnHeadValue$(head, "expect") = "100-continue" THEN
+                a = "HTTP/1.1 100 Continue" + CHR$(13) + CHR$(10) + CHR$(13) + CHR$(10)
+                PUT #wngConn(i), , a
+            END IF
         END IF
     END IF
     IF wngNeed(i) > 0 AND LEN(wngBuf(i)) >= wngNeed(i) THEN wnRead% = -1: EXIT FUNCTION
     IF _CONNECTED(wngConn(i)) = 0 THEN wnDrop i: EXIT FUNCTION
-    IF wnAge#(i) > wngTimeout THEN wnRefuse i, 408, "Request Timeout"
+    IF wnSince#(wngSince(i)) > wngTimeout THEN wnRefuse i, 408
 END FUNCTION
 
-' Seconds since connection i opened (TIMER goes back to 0 at midnight).
-FUNCTION wnAge# (i AS LONG)
-    DIM t AS DOUBLE
-    t = TIMER(.001) - wngSince(i)
-    IF t < 0 THEN t = t + 86400
-    wnAge# = t
+' What is wrong with the header lines of head (lower case, CRLF lines): the
+' status to refuse it with, or 0; n gets the length of the body.
+FUNCTION wnHeadStatus% (head AS STRING, n AS DOUBLE)
+    DIM p AS LONG, q AS LONG, ln AS STRING, colon AS LONG, v AS STRING, found AS LONG
+    n = 0
+    p = INSTR(head, CHR$(13) + CHR$(10)) + 2
+    DO WHILE p < LEN(head)
+        q = INSTR(p, head, CHR$(13) + CHR$(10)): IF q = 0 THEN q = LEN(head) + 1
+        ln = MID$(head, p, q - p)
+        colon = INSTR(ln, ":")
+        IF colon > 1 THEN
+            ' a space before the : could hide a header from this check
+            IF INSTR(" " + CHR$(9), MID$(ln, colon - 1, 1)) THEN wnHeadStatus% = 400: EXIT FUNCTION
+            SELECT CASE LEFT$(ln, colon - 1)
+                CASE "transfer-encoding": wnHeadStatus% = 411: EXIT FUNCTION
+                CASE "content-length"
+                    v = wnTrim$(MID$(ln, colon + 1))
+                    ' only digits: VAL takes 1e3 and &H10 too, and stops the
+                    ' program when a &H number is too long
+                    IF NOT wnDigits(v) THEN wnHeadStatus% = 400: EXIT FUNCTION
+                    IF found AND VAL(v) <> n THEN wnHeadStatus% = 400: EXIT FUNCTION
+                    n = VAL(v): found = -1
+            END SELECT
+        END IF
+        p = q + 2
+    LOOP
+    IF n > wngMaxBody THEN wnHeadStatus% = 413 ELSE wnHeadStatus% = 0
+END FUNCTION
+
+FUNCTION wnDigits% (s AS STRING)
+    DIM i AS LONG
+    wnDigits% = 0
+    FOR i = 1 TO LEN(s)
+        IF ASC(s, i) < 48 OR ASC(s, i) > 57 THEN EXIT FUNCTION
+    NEXT
+    wnDigits% = (s <> "")
+END FUNCTION
+
+' s without spaces and tabs at both ends.
+FUNCTION wnTrim$ (s AS STRING)
+    DIM a AS LONG, b AS LONG
+    a = 1: b = LEN(s)
+    DO WHILE a <= b
+        IF ASC(s, a) <> 32 AND ASC(s, a) <> 9 THEN EXIT DO
+        a = a + 1
+    LOOP
+    DO WHILE b >= a
+        IF ASC(s, b) <> 32 AND ASC(s, b) <> 9 THEN EXIT DO
+        b = b - 1
+    LOOP
+    wnTrim$ = MID$(s, a, b - a + 1)
+END FUNCTION
+
+' s without CR, LF and NUL, for a header line.
+FUNCTION wnOneLine$ (s AS STRING)
+    DIM r AS STRING, i AS LONG, a AS LONG
+    FOR i = 1 TO LEN(s)
+        a = ASC(s, i)
+        IF a <> 13 AND a <> 10 AND a <> 0 THEN r = r + CHR$(a)
+    NEXT
+    wnOneLine$ = r
+END FUNCTION
+
+' s for the screen: control characters as %XX, so a request cannot send
+' commands to the terminal.
+FUNCTION wnShown$ (s AS STRING)
+    DIM r AS STRING, i AS LONG, a AS LONG, b AS LONG
+    FOR i = 1 TO LEN(s)
+        a = ASC(s, i): b = 0
+        IF a = 194 AND i < LEN(s) THEN b = ASC(s, i + 1)
+        ' also U+0080 to U+009F, which are C2 80 to C2 9F
+        IF a < 32 OR a = 127 OR (b >= 128 AND b <= 159) THEN
+            r = r + "%" + RIGHT$("0" + HEX$(a), 2)
+            IF b THEN r = r + "%" + HEX$(b): i = i + 1
+        ELSE
+            r = r + CHR$(a)
+        END IF
+    NEXT
+    wnShown$ = r
+END FUNCTION
+
+' Seconds from t to the start of this turn (TIMER goes back to 0 at
+' midnight; a clock that was set back a little is no time at all).
+FUNCTION wnSince# (t AS DOUBLE)
+    DIM d AS DOUBLE
+    d = wngNow - t
+    IF d < -43200 THEN d = d + 86400
+    IF d < 0 THEN d = 0
+    wnSince# = d
 END FUNCTION
 
 ' Makes the whole request of connection i the current one; 0 when it is not
@@ -829,11 +981,24 @@ FUNCTION wnStart% (i AS LONG)
     p = INSTR(head, CHR$(13) + CHR$(10))
     line1 = LEFT$(head, p - 1)
     s1 = INSTR(line1, " "): s2 = _INSTRREV(line1, " ")
-    IF s1 = 0 OR s2 <= s1 THEN wnRefuse i, 400, StatusText$(400): EXIT FUNCTION
+    IF s1 = 0 OR s2 <= s1 THEN wnRefuse i, 400: EXIT FUNCTION
     wngMethod = UCASE$(LEFT$(line1, s1 - 1))
     wngTarget = MID$(line1, s1 + 1, s2 - s1 - 1)
     wngVersion = MID$(line1, s2 + 1)
-    IF LEFT$(wngVersion, 5) <> "HTTP/" OR LEFT$(wngTarget, 1) <> "/" THEN wnRefuse i, 400, StatusText$(400): EXIT FUNCTION
+    ' http://host/path, as a request to a proxy is written
+    IF LCASE$(LEFT$(wngTarget, 7)) = "http://" OR LCASE$(LEFT$(wngTarget, 8)) = "https://" THEN
+        wngTarget = MID$(wngTarget, INSTR(wngTarget, "://") + 3)
+        p = INSTR(wngTarget, "/"): q = INSTR(wngTarget, "?")
+        IF p > 0 AND (q = 0 OR p < q) THEN
+            wngTarget = MID$(wngTarget, p)
+        ELSEIF q THEN
+            wngTarget = "/" + MID$(wngTarget, q)
+        ELSE
+            wngTarget = "/"
+        END IF
+        p = LEN(line1) + 1
+    END IF
+    IF LEFT$(wngVersion, 5) <> "HTTP/" OR LEFT$(wngTarget, 1) <> "/" THEN wnRefuse i, 400: EXIT FUNCTION
     q = INSTR(wngTarget, "?")
     IF q THEN
         wngPath = wnTrimSlash$(LEFT$(wngTarget, q - 1)): wngQuery = MID$(wngTarget, q + 1)
@@ -849,7 +1014,7 @@ FUNCTION wnStart% (i AS LONG)
         IF colon > 1 AND wngHdrN < wngMaxHeaders THEN
             wngHdrN = wngHdrN + 1
             wngHdrName(wngHdrN) = LCASE$(RTRIM$(LEFT$(ln, colon - 1)))
-            wngHdrVal(wngHdrN) = LTRIM$(RTRIM$(MID$(ln, colon + 1)))
+            wngHdrVal(wngHdrN) = wnTrim$(MID$(ln, colon + 1))
         END IF
         p = q + 2
     LOOP
@@ -879,11 +1044,16 @@ SUB wnFinish
     IF NOT wngReplied THEN
         IF wngFilesDir <> "" AND (wngMethod = "GET" OR wngMethod = "HEAD") THEN
             rel = wnUnder$(wngPath, wngFilesAt)
-            IF rel <> CHR$(0) AND INSTR(rel, "..") = 0 AND INSTR(rel, "\") = 0 AND INSTR(rel, ":") = 0 AND INSTR(rel, CHR$(0)) = 0 THEN
+            IF rel <> CHR$(0) AND INSTR(rel, "..") = 0 AND INSTR(rel, "\") = 0 AND INSTR(rel, ":") = 0 AND INSTR(rel, CHR$(0)) = 0 AND NOT wnOddName(rel) THEN
                 file = wngFilesDir + rel
                 IF _DIREXISTS(file) THEN
                     IF RIGHT$(LEFT$(wngTarget, INSTR(wngTarget + "?", "?") - 1), 1) <> "/" THEN
-                        Redirect wngPath + "/", 301
+                        ' one / at the start: //name/ is another host
+                        file = wngPath
+                        DO WHILE LEFT$(file, 2) = "//"
+                            file = MID$(file, 2)
+                        LOOP
+                        Redirect file + "/", 301
                     ELSE
                         file = file + "/index.html"
                     END IF
@@ -896,38 +1066,54 @@ SUB wnFinish
     wngCur = 0
 END SUB
 
+' -1 when a part of path ends with a dot or a space, which Windows leaves out:
+' page.html. would be page.html with another type.
+FUNCTION wnOddName% (path AS STRING)
+    wnOddName% = 0
+    IF INSTR(_OS$, "[WINDOWS]") = 0 THEN EXIT FUNCTION
+    IF INSTR(path + "/", "./") > 0 OR INSTR(path + "/", " /") > 0 THEN wnOddName% = -1
+END FUNCTION
+
 ' Writes the answer to the current request and closes its connection.
 SUB wnSend (contentType AS STRING, content AS STRING)
-    DIM out AS STRING, crlf AS STRING
+    DIM out AS STRING, crlf AS STRING, noBody AS LONG
     IF wngCur = 0 OR wngReplied THEN EXIT SUB
     crlf = CHR$(13) + CHR$(10)
     out = "HTTP/1.1 " + LTRIM$(STR$(wngStatus)) + " " + StatusText$(wngStatus) + crlf
-    out = out + "Content-Type: " + contentType + crlf
-    out = out + "Content-Length: " + LTRIM$(STR$(LEN(content))) + crlf
+    noBody = (wngStatus = 204 OR wngStatus = 304) ' these never have one
+    IF NOT noBody THEN
+        out = out + "Content-Type: " + wnOneLine$(contentType) + crlf
+        out = out + "Content-Length: " + LTRIM$(STR$(LEN(content))) + crlf
+    END IF
     out = out + "Connection: close" + crlf + "Server: webnest" + crlf + wngOutHeaders + crlf
-    IF wngMethod <> "HEAD" THEN out = out + content
+    IF wngMethod <> "HEAD" AND NOT noBody THEN out = out + content
     PUT #wngHandle, , out
     wngReplied = -1
     wngServed = wngServed + 1
-    IF NOT wngQuiet THEN PRINT wngMethod + " " + wngTarget + " " + LTRIM$(STR$(wngStatus))
+    IF NOT wngQuiet THEN PRINT wnShown$(wngMethod + " " + wngTarget) + " " + LTRIM$(STR$(wngStatus))
     wnDrop wngCur
 END SUB
 
 ' Answers connection i with status and closes it (a request that is not
-' whole or not HTTP).
-SUB wnRefuse (i AS LONG, status AS LONG, text AS STRING)
-    DIM out AS STRING, crlf AS STRING
+' whole or not HTTP). While the rest of the request may be on its way, it is
+' read and thrown away first: closing with bytes unread would take the answer
+' back.
+SUB wnRefuse (i AS LONG, status AS LONG)
+    DIM out AS STRING, crlf AS STRING, text AS STRING
     crlf = CHR$(13) + CHR$(10)
-    out = "HTTP/1.1 " + LTRIM$(STR$(status)) + " " + StatusText$(status) + crlf
+    text = StatusText$(status)
+    out = "HTTP/1.1 " + LTRIM$(STR$(status)) + " " + text + crlf
     out = out + "Content-Type: text/plain; charset=utf-8" + crlf
     out = out + "Content-Length: " + LTRIM$(STR$(LEN(text))) + crlf + "Connection: close" + crlf + crlf + text
     PUT #wngConn(i), , out
-    wnDrop i
+    IF status = 408 OR wngNeed(i) > 0 THEN wnDrop i: EXIT SUB
+    wngRefused(i) = -1: wngBuf(i) = ""
+    wngSince(i) = wngNow: wngLast(i) = wngNow
 END SUB
 
 SUB wnDrop (i AS LONG)
     IF wngConn(i) THEN CLOSE wngConn(i)
-    wngConn(i) = 0: wngBuf(i) = "": wngNeed(i) = 0
+    wngConn(i) = 0: wngBuf(i) = "": wngNeed(i) = 0: wngRefused(i) = 0
 END SUB
 
 ' The value of header name in head (lower case, CRLF lines); "" when missing.
@@ -1009,7 +1195,7 @@ FUNCTION wnMatch% (pattern AS STRING, path AS STRING)
         IF LEFT$(ps, 1) = ":" THEN
             IF seg = "" THEN wngParN = 0: EXIT FUNCTION
             wnAddParam MID$(ps, 2), UrlDecode$(seg, 0)
-        ELSEIF ps <> seg THEN
+        ELSEIF ps <> seg AND ps <> UrlDecode$(seg, 0) THEN ' browsers send ก as %E0%B8%81
             wngParN = 0: EXIT FUNCTION
         END IF
         pp = pq + 1: ap = aq + 1
@@ -1193,7 +1379,7 @@ SUB wnUpgrade (i AS LONG)
     out = "HTTP/1.1 101 Switching Protocols" + crlf + "Upgrade: websocket" + crlf + "Connection: Upgrade" + crlf
     out = out + "Sec-WebSocket-Accept: " + WebSocketAccept$(key) + crlf + crlf
     PUT #wngConn(i), , out
-    IF NOT wngQuiet THEN PRINT wngMethod + " " + wngTarget + " 101"
+    IF NOT wngQuiet THEN PRINT wnShown$(wngMethod + " " + wngTarget) + " 101"
     wngServed = wngServed + 1
 
     ' the connection is the socket's now; bytes after the request are its first
@@ -1201,7 +1387,8 @@ SUB wnUpgrade (i AS LONG)
     wngSkLastId = wngSkLastId + 1
     wngSkState(slot) = 1: wngSkConn(slot) = wngConn(i): wngSkId(slot) = wngSkLastId
     wngSkPath(slot) = wngPath: wngSkBuf(slot) = rest: wngSkFrag(slot) = "": wngSkFragOp(slot) = 0
-    wngSkCode(slot) = 0
+    wngSkCode(slot) = 0: wngSkPos(slot) = 1: wngSkMore(slot) = 0
+    wngSkLast(slot) = wngNow: wngSkRead(slot) = wngNow
     wngConn(i) = 0: wngBuf(i) = "": wngNeed(i) = 0
     wngCur = 0: wngReplied = -1
     wngEvKind = 1: wngEvId = wngSkLastId: wngEvPath = wngPath: wngEvText = "": wngEvBinary = 0: wngEvCode = 0
@@ -1216,34 +1403,52 @@ END FUNCTION
 FUNCTION wnSockPoll% (i AS LONG)
     DIM a AS STRING, b0 AS LONG, b1 AS LONG, n AS DOUBLE, hl AS LONG, op AS LONG, fin AS LONG
     DIM mask AS STRING, pay AS STRING, k AS LONG, code AS LONG
+    DIM buf AS STRING, s AS LONG, have AS LONG, frames AS LONG
     wnSockPoll% = 0
     IF wngSkState(i) = 3 THEN wnSockEvent i, 3, "", 0: wngSkState(i) = 0: wnSockPoll% = -1: EXIT FUNCTION
-    GET #wngSkConn(i), , a
-    IF LEN(a) THEN wngSkBuf(i) = wngSkBuf(i) + a
+    IF NOT wngSkMore(i) THEN
+        ' a socket that was quiet for a second is read 50 times a second
+        IF wngSkState(i) = 1 AND wnSince#(wngSkLast(i)) > 1 AND wnSince#(wngSkRead(i)) < 0.02 THEN EXIT FUNCTION
+        wngSkRead(i) = wngNow
+        GET #wngSkConn(i), , a
+        IF LEN(a) THEN
+            wngSkLast(i) = wngNow
+            ' only here, when no whole frame is left: cutting the bytes after
+            ' every frame would copy the rest each time
+            IF wngSkPos(i) > 1 THEN wngSkBuf(i) = MID$(wngSkBuf(i), wngSkPos(i)): wngSkPos(i) = 1
+            wngSkBuf(i) = wngSkBuf(i) + a
+        END IF
+    END IF
+    wngSkMore(i) = 0
+    buf = wngSkBuf(i) ' once: ASC and MID$ of an array element copy all of it
     DO
+        ' the rest in the next turn, so one socket cannot hold up the others
+        IF frames = 256 THEN wngSkMore(i) = -1: EXIT DO
+        frames = frames + 1
         ' one frame: 2 bytes, the length, the mask, the payload
-        IF LEN(wngSkBuf(i)) < 2 THEN EXIT DO
-        b0 = ASC(wngSkBuf(i), 1): b1 = ASC(wngSkBuf(i), 2)
+        s = wngSkPos(i) - 1: have = LEN(buf) - s
+        IF have < 2 THEN EXIT DO
+        b0 = ASC(buf, s + 1): b1 = ASC(buf, s + 2)
         fin = (b0 AND 128) <> 0: op = b0 AND 15
         IF (b0 AND 112) <> 0 OR (b1 AND 128) = 0 THEN wnSockFail i, 1002, "protocol error": EXIT DO
         n = b1 AND 127: hl = 2
         IF n = 126 THEN
-            IF LEN(wngSkBuf(i)) < 4 THEN EXIT DO
-            n = ASC(wngSkBuf(i), 3) * 256& + ASC(wngSkBuf(i), 4): hl = 4
+            IF have < 4 THEN EXIT DO
+            n = ASC(buf, s + 3) * 256& + ASC(buf, s + 4): hl = 4
         ELSEIF n = 127 THEN
-            IF LEN(wngSkBuf(i)) < 10 THEN EXIT DO
+            IF have < 10 THEN EXIT DO
             n = 0
             FOR k = 3 TO 10
-                n = n * 256 + ASC(wngSkBuf(i), k)
+                n = n * 256 + ASC(buf, s + k)
             NEXT
             hl = 10
         END IF
         IF op >= 8 AND (NOT fin OR n > 125) THEN wnSockFail i, 1002, "protocol error": EXIT DO
-        IF n + LEN(wngSkFrag(i)) > wngSkMax THEN wnSockFail i, 1009, "message too large": EXIT DO
-        IF LEN(wngSkBuf(i)) < hl + 4 + n THEN EXIT DO
-        mask = MID$(wngSkBuf(i), hl + 1, 4)
-        pay = wnUnmask$(MID$(wngSkBuf(i), hl + 5, n), mask)
-        wngSkBuf(i) = MID$(wngSkBuf(i), hl + 5 + n)
+        IF op < 8 AND n + LEN(wngSkFrag(i)) > wngSkMax THEN wnSockFail i, 1009, "message too large": EXIT DO
+        IF have < hl + 4 + n THEN EXIT DO
+        mask = MID$(buf, s + hl + 1, 4)
+        pay = wnUnmask$(MID$(buf, s + hl + 5, n), mask)
+        wngSkPos(i) = s + hl + 5 + n
 
         SELECT CASE op
             CASE 0, 1, 2
@@ -1256,6 +1461,7 @@ FUNCTION wnSockPoll% (i AS LONG)
                     wngSkFrag(i) = "": wngSkFragOp(i) = 0
                     IF wngSkState(i) = 1 THEN
                         IF op = 1 AND NOT wnUtf8Ok(pay) THEN wnSockFail i, 1007, "not UTF-8": EXIT DO
+                        wngSkMore(i) = -1
                         wnSockEvent i, 2, pay, (op = 2)
                         wnSockPoll% = -1
                         EXIT FUNCTION
@@ -1265,7 +1471,10 @@ FUNCTION wnSockPoll% (i AS LONG)
                 ' close: answer it (unless this side began), then the end
                 code = 1005
                 IF LEN(pay) >= 2 THEN code = ASC(pay, 1) * 256& + ASC(pay, 2)
-                IF LEN(pay) = 1 THEN code = 1002
+                IF wngSkState(i) = 1 THEN
+                    IF LEN(pay) = 1 OR (LEN(pay) >= 2 AND NOT wnCloseCodeOk(code)) THEN wnSockFail i, 1002, "protocol error": EXIT DO
+                    IF NOT wnUtf8Ok(MID$(pay, 3)) THEN wnSockFail i, 1007, "not UTF-8": EXIT DO
+                END IF
                 IF wngSkState(i) = 1 THEN
                     IF code = 1005 THEN wnSockFrame i, 8, "" ELSE wnSockFrame i, 8, LEFT$(pay, 2)
                     wngSkCode(i) = code
@@ -1283,8 +1492,9 @@ FUNCTION wnSockPoll% (i AS LONG)
         END SELECT
     LOOP
     IF wngSkState(i) = 3 THEN wnSockEvent i, 3, "", 0: wngSkState(i) = 0: wnSockPoll% = -1: EXIT FUNCTION
-    ' cut off, or no answer to the close of this side within 2 seconds
-    IF _CONNECTED(wngSkConn(i)) = 0 THEN
+    ' cut off (once every frame it sent is read), or no answer to the close of
+    ' this side within 2 seconds
+    IF NOT wngSkMore(i) AND _CONNECTED(wngSkConn(i)) = 0 THEN
         IF wngSkState(i) = 1 THEN wngSkCode(i) = 1006
         wnSockDrop i
         wnSockEvent i, 3, "", 0: wngSkState(i) = 0
@@ -1319,7 +1529,7 @@ END SUB
 ' Closes the connection of socket i (the slot stays for its event).
 SUB wnSockDrop (i AS LONG)
     IF wngSkConn(i) THEN CLOSE wngSkConn(i)
-    wngSkConn(i) = 0: wngSkBuf(i) = "": wngSkFrag(i) = ""
+    wngSkConn(i) = 0: wngSkBuf(i) = "": wngSkFrag(i) = "": wngSkPos(i) = 1: wngSkMore(i) = 0
 END SUB
 
 ' Sends one frame (not masked, as from a server) to socket i.
@@ -1339,24 +1549,42 @@ SUB wnSockFrame (i AS LONG, op AS LONG, payload AS STRING)
         NEXT
     END IF
     f = f + payload
-    IF _CONNECTED(wngSkConn(i)) THEN PUT #wngSkConn(i), , f
+    IF _CONNECTED(wngSkConn(i)) THEN PUT #wngSkConn(i), , f: wngSkLast(i) = wngNow
 END SUB
 
-' The payload of a close frame: the code (2 bytes) and the reason.
+' The payload of a close frame: the code (2 bytes) and the reason, up to 123
+' bytes of it and no part of a character.
 FUNCTION wnCloseBody$ (code AS LONG, reason AS STRING)
-    wnCloseBody$ = CHR$(_SHR(code, 8) AND 255) + CHR$(code AND 255) + LEFT$(reason, 123)
+    DIM n AS LONG
+    n = LEN(reason)
+    IF n > 123 THEN
+        n = 123
+        DO WHILE n > 0
+            IF (ASC(reason, n + 1) AND 192) <> 128 THEN EXIT DO
+            n = n - 1
+        LOOP
+    END IF
+    wnCloseBody$ = CHR$(_SHR(code, 8) AND 255) + CHR$(code AND 255) + LEFT$(reason, n)
+END FUNCTION
+
+' -1 when code may be in a close frame (RFC 6455 section 7.4).
+FUNCTION wnCloseCodeOk% (code AS LONG)
+    SELECT CASE code
+        CASE 1000 TO 1003, 1007 TO 1014, 3000 TO 4999: wnCloseCodeOk% = -1
+        CASE ELSE: wnCloseCodeOk% = 0
+    END SELECT
 END FUNCTION
 
 ' masked XOR the 4 bytes of mask, over and over.
 FUNCTION wnUnmask$ (masked AS STRING, mask AS STRING)
     DIM r AS STRING, k AS _UNSIGNED _INTEGER64, j AS LONG
-    r = masked
     k = _CV(_UNSIGNED _INTEGER64, mask + mask)
-    FOR j = 1 TO LEN(r) - 7 STEP 8
-        MID$(r, j, 8) = _MK$(_UNSIGNED _INTEGER64, _CV(_UNSIGNED _INTEGER64, MID$(r, j, 8)) XOR k)
+    ' r grows: MID$(r, j, 8) = ... would copy the whole string each time
+    FOR j = 1 TO LEN(masked) - 7 STEP 8
+        r = r + _MK$(_UNSIGNED _INTEGER64, _CV(_UNSIGNED _INTEGER64, MID$(masked, j, 8)) XOR k)
     NEXT
-    FOR j = j TO LEN(r)
-        MID$(r, j, 1) = CHR$(ASC(r, j) XOR ASC(mask, ((j - 1) MOD 4) + 1))
+    FOR j = j TO LEN(masked)
+        r = r + CHR$(ASC(masked, j) XOR ASC(mask, ((j - 1) MOD 4) + 1))
     NEXT
     wnUnmask$ = r
 END FUNCTION

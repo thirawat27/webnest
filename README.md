@@ -79,6 +79,9 @@ the path makes no difference.
 | `Cookie("theme")` | a cookie the browser sent |
 | `RequestMethod`, `RequestPath`, `QueryString`, `ClientAddress` | the rest of it |
 
+Anybody can write what is in a request. Look at a text before `VAL`: `&H` and 17 hex
+digits give an Overflow error, which ends the program.
+
 ## The answer
 
 ```basic
@@ -188,7 +191,7 @@ SessionEnd                                         ' log out
 | `CsrfField`, `CsrfCheck` | a hidden field with the session's token for a form, and the check of it on POST (also from the `X-CSRF-Token` header) |
 | `SetSignedCookie name$, value$, [maxAge]`, `SignedCookie(name$)` | a cookie nobody can change: `SignedCookie` gives `""` when it was changed or is too old |
 | `WebSecret key$` | the key of the signatures; without it a random one is made for each run |
-| `JwtMake(claims$, secret$, [seconds])`, `JwtCheck(token$, secret$)`, `JwtClaim(token$, name$)` | JSON Web Tokens signed with HS256, with `exp` after `seconds` |
+| `JwtMake(claims$, secret$, [seconds])`, `JwtCheck(token$, secret$)`, `JwtClaim(token$, name$)` | JSON Web Tokens signed with HS256, with `exp` after `seconds` (0: never) |
 | `HmacSha256(key$, text$)`, `Pbkdf2Sha256(...)`, `SafeEqual(a$, b$)` | the parts: HMAC, PBKDF2 and a comparison that takes the same time whatever differs |
 | `RandomToken([bytes])`, `RandomBytes(count)`, `Uuid` | random values from the system's generator (`BCryptGenRandom` on Windows, `/dev/urandom` elsewhere) |
 
@@ -273,7 +276,8 @@ LOOP
 webnest speaks HTTP/1.1, answers one request on each connection and keeps up to 64 connections
 open at a time, and up to 256 WebSockets besides. That is plenty for tools, dashboards, local APIs, school projects and small
 sites. It does not do HTTPS itself: put it behind a proxy such as Caddy or nginx when it faces
-the internet. Sessions are kept in memory, so they end when the program ends. A request is
+the internet. Cookies are `Secure` when the proxy sends `X-Forwarded-Proto: https`, as Caddy does
+by itself. Sessions are kept in memory, so they end when the program ends. A request is
 answered while the others wait, so a slow one (such as `PasswordHash`) holds the rest up.
 
 ## Tests

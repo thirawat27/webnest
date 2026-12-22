@@ -66,7 +66,7 @@ FUNCTION wnMdBlocks$ (text AS STRING, tight AS LONG, gap AS LONG, rawHtml AS LON
     DO WHILE p <= LEN(text)
         q = INSTR(p, text, CHR$(10)): IF q = 0 THEN q = LEN(text) + 1
         n = n + 1
-        lines(n) = wnMdTabs$(MID$(text, p, q - p))
+        lines(n) = wnMdTabs$(MID$(text, p, q - p), 0)
         p = q + 1
     LOOP
 
@@ -99,6 +99,7 @@ FUNCTION wnMdBlocks$ (text AS STRING, tight AS LONG, gap AS LONG, rawHtml AS LON
                 body = body + MID$(lines(q), 5) + CHR$(10)
             NEXT
             out = out + "<pre><code>" + wnMdEsc$(body) + "</code></pre>" + CHR$(10)
+            IF j > k + 1 THEN pending = -1 ' blank lines went by after it
             i = j
             _CONTINUE
         END IF
@@ -121,7 +122,7 @@ FUNCTION wnMdBlocks$ (text AS STRING, tight AS LONG, gap AS LONG, rawHtml AS LON
                 j = j + 1
             LOOP
             IF info <> "" THEN
-                out = out + "<pre><code class=" + CHR$(34) + "language-" + wnMdEsc$(wnMdUnescape$(info)) + CHR$(34) + ">"
+                out = out + "<pre><code class=" + CHR$(34) + "language-" + wnMdAttr$(info) + CHR$(34) + ">"
             ELSE
                 out = out + "<pre><code>"
             END IF
@@ -172,6 +173,7 @@ FUNCTION wnMdBlocks$ (text AS STRING, tight AS LONG, gap AS LONG, rawHtml AS LON
         ' - list
         IF wnMdMarker(s) THEN
             out = out + wnMdList$(lines(), i, n, rawHtml)
+            IF wnMdBlank(lines(i - 1)) THEN pending = -1 ' blank lines went by after it
             _CONTINUE
         END IF
 
@@ -252,7 +254,7 @@ FUNCTION wnMdList$ (lines() AS STRING, i AS LONG, n AS LONG, rawHtml AS LONG)
 
         ' the first line of the item
         w = ind + LEN(mk)
-        rest = MID$(s, LEN(mk) + 1)
+        rest = wnMdTabs$(MID$(s, LEN(mk) + 1), w)
         sp = wnMdIndent(rest)
         IF wnMdBlank(rest) THEN
             content = w + 1: first = ""
@@ -300,9 +302,11 @@ FUNCTION wnMdList$ (lines() AS STRING, i AS LONG, n AS LONG, rawHtml AS LONG)
         END IF
     LOOP
 
+    ' each item is made once, as in a tight list, with marks where a loose one
+    ' has <p>: making it again would double the work with every level
     FOR k = 1 TO items
         g = 0
-        h = wnMdBlocks$(bodies(k), -1, g, rawHtml)
+        bodies(k) = wnMdBlocks$(bodies(k), -1, g, rawHtml)
         IF g THEN loose = -1
     NEXT
 
@@ -314,8 +318,8 @@ FUNCTION wnMdList$ (lines() AS STRING, i AS LONG, n AS LONG, rawHtml AS LONG)
         out = "<ol>" + CHR$(10)
     END IF
     FOR k = 1 TO items
-        g = 0
-        h = wnMdBlocks$(bodies(k), NOT loose, g, rawHtml)
+        h = bodies(k)
+        IF loose THEN h = wnMdLoose$(h)
         IF h = "" THEN
             out = out + "<li></li>" + CHR$(10)
         ELSE
@@ -433,7 +437,7 @@ FUNCTION wnMdInterrupts% (ln AS STRING, rawHtml AS LONG)
         mk = wnMdMarkerText$(s)
         IF mk <> "" AND NOT wnMdRule(s) THEN
             ' only a list item with text, and a numbered one only from 1
-            IF wnMdBlank(MID$(s, LEN(mk) + 1)) THEN wnMdInterrupts% = 0
+            IF wnMdBlank(wnMdTabs$(MID$(s, LEN(mk) + 1), 0)) THEN wnMdInterrupts% = 0
             IF LEN(mk) > 1 AND VAL(LEFT$(mk, LEN(mk) - 1)) <> 1 THEN wnMdInterrupts% = 0
         END IF
     END IF
@@ -536,7 +540,7 @@ FUNCTION wnMdMarkerText$ (s AS STRING)
     c = LEFT$(s, 1)
     IF c = "-" OR c = "*" OR c = "+" THEN
         nx = MID$(s, 2, 1)
-        IF nx = "" OR nx = " " THEN wnMdMarkerText$ = c
+        IF nx = "" OR nx = " " OR nx = CHR$(9) THEN wnMdMarkerText$ = c
         EXIT FUNCTION
     END IF
     k = 0
@@ -547,7 +551,7 @@ FUNCTION wnMdMarkerText$ (s AS STRING)
     c = MID$(s, k + 1, 1)
     IF c <> "." AND c <> ")" THEN EXIT FUNCTION
     nx = MID$(s, k + 2, 1)
-    IF nx = "" OR nx = " " THEN wnMdMarkerText$ = LEFT$(s, k + 1)
+    IF nx = "" OR nx = " " OR nx = CHR$(9) THEN wnMdMarkerText$ = LEFT$(s, k + 1)
 END FUNCTION
 
 ' -1 when ln may end in paragraph text that a lazy line can go on (not a
@@ -562,7 +566,7 @@ FUNCTION wnMdText% (ln AS STRING)
         DO
             mk = wnMdMarkerText$(s)
             IF mk = "" THEN EXIT DO
-            s = LTRIM$(MID$(s, LEN(mk) + 1))
+            s = LTRIM$(wnMdTabs$(MID$(s, LEN(mk) + 1), 0))
             IF s = "" THEN EXIT FUNCTION
         LOOP
     END IF
@@ -583,6 +587,22 @@ FUNCTION wnMdLazy$ (ln AS STRING)
     IF NOT other AND INSTR(t, "-") > 0 THEN wnMdLazy$ = "\" + t
 END FUNCTION
 
+' s with the marks of tight paragraphs as <p> and </p>.
+FUNCTION wnMdLoose$ (s AS STRING)
+    DIM r AS STRING, i AS LONG, c AS STRING
+    FOR i = 1 TO LEN(s)
+        c = MID$(s, i, 1)
+        IF c = CHR$(1) THEN
+            r = r + "<p>"
+        ELSEIF c = CHR$(2) THEN
+            r = r + "</p>"
+        ELSE
+            r = r + c
+        END IF
+    NEXT
+    wnMdLoose$ = r
+END FUNCTION
+
 ' s without the marks a tight paragraph left.
 FUNCTION wnMdDrop$ (s AS STRING)
     DIM r AS STRING, i AS LONG, c AS STRING
@@ -593,15 +613,16 @@ FUNCTION wnMdDrop$ (s AS STRING)
     wnMdDrop$ = r
 END FUNCTION
 
-' ln with the tabs of its indent as spaces (tab stops of 4).
-FUNCTION wnMdTabs$ (ln AS STRING)
+' ln, which starts at column col, with the tabs of its indent as spaces (tab
+' stops of 4).
+FUNCTION wnMdTabs$ (ln AS STRING, col AS LONG)
     DIM r AS STRING, i AS LONG, c AS STRING
     FOR i = 1 TO LEN(ln)
         c = MID$(ln, i, 1)
         IF c = " " THEN
             r = r + c
         ELSEIF c = CHR$(9) THEN
-            r = r + SPACE$(4 - (LEN(r) MOD 4))
+            r = r + SPACE$(4 - ((col + LEN(r)) MOD 4))
         ELSE
             wnMdTabs$ = r + MID$(ln, i): EXIT FUNCTION
         END IF
@@ -850,6 +871,8 @@ FUNCTION wnMdLink% (text AS STRING, p AS LONG, image AS LONG, html AS STRING, ra
                 e = e + 1
             ELSEIF c = "(" THEN
                 depth = depth + 1
+                ' no URL has that many, and looking on from every [ is slow
+                IF depth > 32 THEN EXIT FUNCTION
             ELSEIF c = ")" THEN
                 IF depth = 0 THEN EXIT DO
                 depth = depth - 1
@@ -901,11 +924,14 @@ FUNCTION wnMdLink% (text AS STRING, p AS LONG, image AS LONG, html AS STRING, ra
             END IF
         NEXT
         html = "<img src=" + CHR$(34) + url + CHR$(34) + " alt=" + CHR$(34) + plain + CHR$(34)
-        IF title <> "" THEN html = html + " title=" + CHR$(34) + wnMdEsc$(wnMdUnescape$(title)) + CHR$(34)
+        IF title <> "" THEN html = html + " title=" + CHR$(34) + wnMdAttr$(title) + CHR$(34)
         html = html + ">"
     ELSE
+        ' no link in a link: the inner one stays, and this [ is text. The label
+        ' is not made again, which would double the work with every level
+        IF INSTR(h, "<a href=") THEN html = "[" + h: wnMdLink% = closeAt: EXIT FUNCTION
         html = "<a href=" + CHR$(34) + url + CHR$(34)
-        IF title <> "" THEN html = html + " title=" + CHR$(34) + wnMdEsc$(wnMdUnescape$(title)) + CHR$(34)
+        IF title <> "" THEN html = html + " title=" + CHR$(34) + wnMdAttr$(title) + CHR$(34)
         html = html + ">" + h + "</a>"
     END IF
     wnMdLink% = q + 1
@@ -1007,13 +1033,66 @@ FUNCTION wnMdUrl$ (url AS STRING)
     wnMdUrl$ = r
 END FUNCTION
 
-' text without the \ before punctuation.
+' text for an attribute: without the \ before punctuation, safe inside HTML,
+' its entities kept.
+FUNCTION wnMdAttr$ (text AS STRING)
+    DIM r AS STRING, i AS LONG, c AS STRING, k AS LONG
+    i = 1
+    DO WHILE i <= LEN(text)
+        c = MID$(text, i, 1): k = 0
+        IF c = "&" THEN k = wnMdEntity(text, i)
+        IF k THEN
+            r = r + MID$(text, i, k - i): i = k
+        ELSE
+            IF c = "\" AND wnMdPunct(MID$(text, i + 1, 1)) THEN c = MID$(text, i + 1, 1): i = i + 1
+            r = r + wnMdEsc$(c): i = i + 1
+        END IF
+    LOOP
+    wnMdAttr$ = r
+END FUNCTION
+
+' The character of an entity (&amp; &#58;) as UTF-8, or the entity as it is
+' when its name is not one of those a URL needs.
+FUNCTION wnMdChar$ (entity AS STRING)
+    DIM n AS LONG
+    SELECT CASE entity
+        CASE "&amp;": wnMdChar$ = "&": EXIT FUNCTION
+        CASE "&lt;": wnMdChar$ = "<": EXIT FUNCTION
+        CASE "&gt;": wnMdChar$ = ">": EXIT FUNCTION
+        CASE "&quot;": wnMdChar$ = CHR$(34): EXIT FUNCTION
+        CASE "&apos;": wnMdChar$ = "'": EXIT FUNCTION
+    END SELECT
+    IF MID$(entity, 2, 1) <> "#" THEN wnMdChar$ = entity: EXIT FUNCTION
+    IF LCASE$(MID$(entity, 3, 1)) = "x" THEN
+        n = VAL("&H" + MID$(entity, 4, LEN(entity) - 4) + "&")
+    ELSE
+        n = VAL(MID$(entity, 3, LEN(entity) - 3))
+    END IF
+    IF n < 1 OR n > 1114111 OR (n >= 55296 AND n <= 57343) THEN n = 65533
+    IF n < 128 THEN
+        wnMdChar$ = CHR$(n)
+    ELSEIF n < 2048 THEN
+        wnMdChar$ = CHR$(192 OR (n \ 64)) + CHR$(128 OR (n AND 63))
+    ELSEIF n < 65536 THEN
+        wnMdChar$ = CHR$(224 OR (n \ 4096)) + CHR$(128 OR ((n \ 64) AND 63)) + CHR$(128 OR (n AND 63))
+    ELSE
+        wnMdChar$ = CHR$(240 OR (n \ 262144)) + CHR$(128 OR ((n \ 4096) AND 63)) + CHR$(128 OR ((n \ 64) AND 63)) + CHR$(128 OR (n AND 63))
+    END IF
+END FUNCTION
+
+' The text of a URL: without the \ before punctuation, its entities as the
+' characters they are (so that wnMdUrl sees what the browser will).
 FUNCTION wnMdUnescape$ (text AS STRING)
-    DIM r AS STRING, i AS LONG, c AS STRING
+    DIM r AS STRING, i AS LONG, c AS STRING, k AS LONG
     i = 1
     DO WHILE i <= LEN(text)
         c = MID$(text, i, 1)
-        IF c = "\" AND wnMdPunct(MID$(text, i + 1, 1)) THEN c = MID$(text, i + 1, 1): i = i + 1
+        IF c = "\" AND wnMdPunct(MID$(text, i + 1, 1)) THEN
+            c = MID$(text, i + 1, 1): i = i + 1
+        ELSEIF c = "&" THEN
+            k = wnMdEntity(text, i)
+            IF k THEN c = wnMdChar$(MID$(text, i, k - i)): i = k - 1
+        END IF
         r = r + c
         i = i + 1
     LOOP

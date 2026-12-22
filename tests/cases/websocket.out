@@ -64,3 +64,32 @@ HTTP/1.1 101 Switching Protocols | Sec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK
 opcode 81 | welcome to /chat
   closed 6 /chat 1006 
 open: 0 
+== close frames that are not right, and a reason that is too long
+  opened 7 /chat
+  closed 7 /chat 1002 
+opcode 88 | code 1002 protocol error
+  opened 8 /chat
+  closed 8 /chat 1002 
+opcode 88 | code 1002 protocol error
+  opened 9 /chat
+  closed 9 /chat 1002 
+opcode 88 | code 1002 protocol error
+  opened 10 /chat
+  closed 10 /chat 1007 
+opcode 88 | code 1007 not UTF-8
+  opened 11 /chat
+  closed 11 /chat 1005 
+opcode 88 | 
+  opened 12 /chat
+HTTP/1.1 101 Switching Protocols | Sec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=
+opcode 81 | welcome to /chat
+  message 12  [kick in Thai] 0 
+opcode 88 | code 4000 xกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกกก 143 
+  closed 12 /chat 4000 
+== a burst of frames, and a large message in pieces
+  opened 13 /chat
+HTTP/1.1 101 Switching Protocols | Sec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=
+opcode 81 | welcome to /chat
+  message 13  300000 bytes
+opcode 8A | between
+opcode 81 | echo 300000: pppppppppppppppppppp

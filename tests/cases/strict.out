@@ -1,0 +1,133 @@
+== lengths: only digits, and one length
+#1 HTTP/1.1 400 Bad Request
+  Content-Type: text/plain; charset=utf-8
+  Content-Length: 11
+  Bad Request
+#2 HTTP/1.1 400 Bad Request
+  Content-Type: text/plain; charset=utf-8
+  Content-Length: 11
+  Bad Request
+#3 HTTP/1.1 400 Bad Request
+  Content-Type: text/plain; charset=utf-8
+  Content-Length: 11
+  Bad Request
+#4 HTTP/1.1 400 Bad Request
+  Content-Type: text/plain; charset=utf-8
+  Content-Length: 11
+  Bad Request
+#5 HTTP/1.1 400 Bad Request
+  Content-Type: text/plain; charset=utf-8
+  Content-Length: 11
+  Bad Request
+#6 HTTP/1.1 200 OK
+  Content-Type: text/plain; charset=utf-8
+  Content-Length: 9
+  got [abc]
+#7 HTTP/1.1 200 OK
+  Content-Type: text/plain; charset=utf-8
+  Content-Length: 9
+  got [abc]
+#8 HTTP/1.1 413 Content Too Large
+  Content-Type: text/plain; charset=utf-8
+  Content-Length: 17
+  Content Too Large
+#9 HTTP/1.1 400 Bad Request
+  Content-Type: text/plain; charset=utf-8
+  Content-Length: 11
+  Bad Request
+== a body that is too large, and headers that are
+#10 HTTP/1.1 413 Content Too Large
+  Content-Type: text/plain; charset=utf-8
+  Content-Length: 17
+  Content Too Large
+#11 HTTP/1.1 431 Request Header Fields Too Large
+  Content-Type: text/plain; charset=utf-8
+  Content-Length: 31
+  Request Header Fields Too Large
+== line ends in a header value
+#12 HTTP/1.1 303 See Other
+  Content-Type: text/plain; charset=utf-8
+  Content-Length: 0
+  Location: /aSet-Cookie: evil=1
+#13 HTTP/1.1 200 OK
+  Content-Type: text/plain1<b>
+  Content-Length: 1
+  X-A: 1<b>
+  x
+== folders and names
+#14 HTTP/1.1 301 Moved Permanently
+  Content-Type: text/plain; charset=utf-8
+  Content-Length: 0
+  Location: /sub/
+#15 HTTP/1.1 404 Not Found
+  Content-Type: text/plain; charset=utf-8
+  Content-Length: 13
+  404 Not Found
+#16 HTTP/1.1 404 Not Found
+  Content-Type: text/plain; charset=utf-8
+  Content-Length: 13
+  404 Not Found
+== targets
+#17 HTTP/1.1 200 OK
+  Content-Type: text/plain; charset=utf-8
+  Content-Length: 9
+  /target 1
+#18 HTTP/1.1 200 OK
+  Content-Type: text/plain; charset=utf-8
+  Content-Length: 4
+  home
+#19 HTTP/1.1 200 OK
+  Content-Type: text/plain; charset=utf-8
+  Content-Length: 4
+  home
+#20 HTTP/1.1 200 OK
+  Content-Type: text/plain; charset=utf-8
+  Content-Length: 15
+  Thai route, ข
+#21 HTTP/1.1 200 OK
+  Content-Type: text/plain; charset=utf-8
+  Content-Length: 15
+  Thai route, ข
+== answers without a body, and names of statuses
+#22 HTTP/1.1 204 No Content
+#23 HTTP/1.1 304 Not Modified
+#24 HTTP/1.1 410 Gone
+  Content-Type: text/plain; charset=utf-8
+  Content-Length: 8
+  410 Gone
+#25 HTTP/1.1 431 Request Header Fields Too Large
+  Content-Type: text/plain; charset=utf-8
+  Content-Length: 35
+  431 Request Header Fields Too Large
+#26 HTTP/1.1 502 Bad Gateway
+  Content-Type: text/plain; charset=utf-8
+  Content-Length: 15
+  502 Bad Gateway
+#27 HTTP/1.1 504 Gateway Timeout
+  Content-Type: text/plain; charset=utf-8
+  Content-Length: 19
+  504 Gateway Timeout
+== cookies
+#28 HTTP/1.1 200 OK
+  Content-Type: text/plain; charset=utf-8
+  Content-Length: 7
+  Set-Cookie: s=1; Path=/; HttpOnly; SameSite=Lax
+  [a+b c]
+#29 HTTP/1.1 200 OK
+  Content-Type: text/plain; charset=utf-8
+  Content-Length: 2
+  Set-Cookie: s=1; Path=/; HttpOnly; SameSite=Lax; Secure
+  []
+== Expect: 100-continue
+told to go on
+#30 HTTP/1.1 200 OK
+  Content-Type: text/plain; charset=utf-8
+  Content-Length: 9
+  got [abc]
+== the log line
+GET /%1B[31mred%7F%C2%9Bก 404
+#31 HTTP/1.1 404 Not Found
+  Content-Type: text/plain; charset=utf-8
+  Content-Length: 13
+  404 Not Found
+the text of ReplyStatus is still empty: []

@@ -75,6 +75,9 @@ method ได้แก่ `GET`, `POST`, `PUT`, `PATCH`, `DELETE` หรือ `
 | `Cookie("theme")` | คุกกี้ที่เบราว์เซอร์ส่งมา |
 | `RequestMethod`, `RequestPath`, `QueryString`, `ClientAddress` | ข้อมูลอื่นของคำขอ |
 
+ใครจะส่งอะไรมาในคำขอก็ได้ จึงควรตรวจข้อความก่อนใช้ `VAL` เพราะ `&H` ที่ตามด้วยเลขฐานสิบหก 17 หลัก
+ทำให้เกิดข้อผิดพลาด Overflow และโปรแกรมจะหยุดทำงาน
+
 ## คำตอบ
 
 ```basic
@@ -181,7 +184,7 @@ SessionEnd                                         ' ออกจากระบ
 | `CsrfField`, `CsrfCheck` | ช่องซ่อนที่มีโทเค็นของเซสชันสำหรับฟอร์ม และการตรวจโทเค็นนั้นตอน POST (รับจาก header `X-CSRF-Token` ได้ด้วย) |
 | `SetSignedCookie name$, value$, [maxAge]`, `SignedCookie(name$)` | คุกกี้ที่ไม่มีใครแก้ได้ `SignedCookie` ให้ `""` ถ้าถูกแก้หรือหมดอายุ |
 | `WebSecret key$` | กุญแจของลายเซ็น ถ้าไม่ตั้งจะสุ่มใหม่ทุกครั้งที่รันโปรแกรม |
-| `JwtMake(claims$, secret$, [seconds])`, `JwtCheck(token$, secret$)`, `JwtClaim(token$, name$)` | JSON Web Token ลงลายเซ็นแบบ HS256 พร้อม `exp` หลัง `seconds` วินาที |
+| `JwtMake(claims$, secret$, [seconds])`, `JwtCheck(token$, secret$)`, `JwtClaim(token$, name$)` | JSON Web Token ลงลายเซ็นแบบ HS256 พร้อม `exp` หลัง `seconds` วินาที (0 คือไม่หมดอายุ) |
 | `HmacSha256(key$, text$)`, `Pbkdf2Sha256(...)`, `SafeEqual(a$, b$)` | ส่วนประกอบ: HMAC, PBKDF2 และการเปรียบเทียบที่ใช้เวลาเท่ากันไม่ว่าต่างกันตรงไหน |
 | `RandomToken([bytes])`, `RandomBytes(count)`, `Uuid` | ค่าสุ่มจากตัวสุ่มของระบบ (`BCryptGenRandom` บน Windows, `/dev/urandom` บนระบบอื่น) |
 
@@ -264,6 +267,7 @@ LOOP
 webnest ใช้ HTTP/1.1 ตอบหนึ่งคำขอต่อหนึ่งการเชื่อมต่อ เปิดการเชื่อมต่อพร้อมกันได้ถึง 64 ช่อง และ WebSocket ได้อีก 256 ช่อง
 พอสำหรับเครื่องมือ แดชบอร์ด API ในเครื่อง งานโรงเรียน และเว็บไซต์เล็กๆ แต่ไม่ทำ HTTPS เอง
 ถ้าจะเปิดให้คนจากอินเทอร์เน็ตเข้า ให้วางไว้หลัง proxy เช่น Caddy หรือ nginx
+คุกกี้จะเป็น `Secure` เมื่อ proxy ส่ง `X-Forwarded-Proto: https` มา ซึ่ง Caddy ส่งให้เองอยู่แล้ว
 เซสชันเก็บไว้ในหน่วยความจำ จึงหายไปเมื่อโปรแกรมจบ และคำขอถูกตอบทีละคำขอ คำขอที่ช้า (เช่น `PasswordHash`) จึงทำให้คำขออื่นรอ
 
 ## การทดสอบ

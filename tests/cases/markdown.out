@@ -109,6 +109,33 @@ lazy line</p>
 <li>หนึ่ง</li>
 <li>สอง</li>
 </ul>
+== entities in links and titles
+<p><a href="/x?a=1&amp;b=2" title="T &amp; &copy; &lt;i&gt;">a</a> <img src="/%E0%B8%81.png" alt="b"> [c](&#106;avascript:x) [d](java&#x73;cript:x)</p>
+== a link in a link
+<p>[a <a href="/b">b</a> c](/c) <a href="/d"><img src="/i.png" alt="i"></a></p>
+== a tab after the marker
+<ul>
+<li>foo</li>
+<li>bar</li>
+</ul>
+<ol>
+<li>one</li>
+</ol>
+== a blank line after a nested list
+<ul>
+<li>
+<p>a</p>
+<ul>
+<li>b</li>
+</ul>
+<p>c</p>
+</li>
+<li>
+<p>d</p>
+</li>
+</ul>
+== 60 lists in each other: 60  60  60 
+== links that never close:-1 
 == raw HTML let through
 <div class="x">
 block

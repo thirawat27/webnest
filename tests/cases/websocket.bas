@@ -94,12 +94,41 @@ PRINT Frame$(2)
 CLOSE cl(2)
 Settle
 PRINT "open:"; SocketCount
+
+PRINT "== close frames that are not right, and a reason that is too long"
+CloseWith CHR$(3)
+CloseWith CHR$(3) + CHR$(231)
+CloseWith CHR$(3) + CHR$(237)
+CloseWith CHR$(3) + CHR$(232) + CHR$(192) + CHR$(128)
+CloseWith ""
+PRINT Shake$(3, "/chat", "")
+Settle
+PRINT Frame$(3)
+Send 3, 129, "kick in Thai", -1
+f$ = Frame$(3)
+PRINT f$; LEN(f$)
+CLOSE cl(3)
+Settle
+
+PRINT "== a burst of frames, and a large message in pieces"
+SocketMaxMessage 300000
+PRINT Shake$(4, "/chat", "")
+Settle
+PRINT Frame$(4)
+b$ = ""
+FOR i = 1 TO 5000: b$ = b$ + CHR$(138) + CHR$(128) + "mask": NEXT
+PUT #cl(4), , b$
+Send 4, 1, STRING$(150000, "p"), -1
+Send 4, 137, "between", -1
+Send 4, 128, STRING$(150000, "q"), -1
+PRINT Frame$(4)
+PRINT Frame$(4)
 WebClose
 SYSTEM
 
 ' One turn of the server: what it does for each event and request.
 SUB Turn
-    DIM t AS STRING
+    DIM t AS STRING, i AS LONG
     IF NOT WebPoll THEN EXIT SUB
     IF SocketOpened THEN
         PRINT "  opened"; SocketId; SocketPath
@@ -113,6 +142,9 @@ SUB Turn
             SocketSendBinary SocketId, t
         ELSEIF t = "big" THEN
             SocketSend SocketId, STRING$(70000, "b")
+        ELSEIF t = "kick in Thai" THEN
+            t = "x": FOR i = 1 TO 50: t = t + "ก": NEXT
+            SocketClose SocketId, 4000, t
         ELSEIF t = "kick" THEN
             SocketClose SocketId, 4000, "kicked"
         ELSEIF SocketMessage("/room/:name") THEN
@@ -126,6 +158,18 @@ SUB Turn
     END IF
     IF Route("GET", "/info") THEN Reply "sockets" + STR$(SocketCount)
     IF Route("GET", "/chat") THEN Reply "a page, not a socket"
+END SUB
+
+' Opens a socket and closes it with a close frame of payload.
+SUB CloseWith (payload AS STRING)
+    DIM f AS STRING
+    f = Shake$(3, "/chat", "")
+    Settle
+    f = Frame$(3)
+    Send 3, 136, payload, -1
+    PRINT Frame$(3)
+    CLOSE cl(3)
+    Settle
 END SUB
 
 ' Lets the server work for a moment.

@@ -20,7 +20,9 @@ DO WHILE WebOpen
     END IF
 
     IF Route("POST", "/api/todos/:id/done") THEN
-        i = VAL(Param("id"))
+        i = 0 ' found by its text: VAL of what a visitor sends can stop the program
+        FOR k = 1 TO count: IF Param("id") = _TOSTR$(k) THEN i = k
+        NEXT
         IF i < 1 OR i > count THEN ReplyStatus 404 ELSE done(i) = -1: ReplyJson TodoJson$(i)
     END IF
 

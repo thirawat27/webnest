@@ -172,9 +172,9 @@ END SUB
 '-------------------------------------------------------------------------------
 
 ' The number of file in the files read, reading and parsing it the first
-' time; 0 when it is not there.
+' time; 0 when it is not there or cannot be read.
 FUNCTION wnTLoad& (file AS STRING)
-    DIM i AS LONG, path AS STRING, h AS LONG, t AS STRING
+    DIM i AS LONG, path AS STRING, t AS STRING
     FOR i = 1 TO wngTFiles
         IF wngTFile(i) = file THEN wnTLoad& = i: EXIT FUNCTION
     NEXT
@@ -182,11 +182,7 @@ FUNCTION wnTLoad& (file AS STRING)
     path = file
     IF wngTFolder <> "" AND LEFT$(file, 1) <> "/" AND LEFT$(file, 1) <> "\" AND MID$(file, 2, 1) <> ":" THEN path = wngTFolder + "/" + file
     IF NOT _FILEEXISTS(path) THEN EXIT FUNCTION
-    h = FREEFILE
-    OPEN path FOR BINARY AS #h
-    t = SPACE$(LOF(h))
-    GET #h, , t
-    CLOSE #h
+    IF NOT wnReadFile(path, t) THEN EXIT FUNCTION
     IF LEFT$(t, 3) = CHR$(239) + CHR$(187) + CHR$(191) THEN t = MID$(t, 4)
     wngTFiles = wngTFiles + 1
     IF wngTFiles > UBOUND(wngTFile) THEN
@@ -199,6 +195,23 @@ FUNCTION wnTLoad& (file AS STRING)
     wnTParse t
     wngTLast(wngTFiles) = wngTN
     wnTLoad& = wngTFiles
+END FUNCTION
+
+' Reads the whole of file to data; 0 when it cannot be read (another program
+' has it locked, or it may not be read), which must not stop the server.
+FUNCTION wnReadFile% (file AS STRING, data AS STRING)
+    DIM h AS LONG, ok AS LONG
+    h = FREEFILE
+    TRY
+        OPEN file FOR BINARY ACCESS READ AS #h
+        data = SPACE$(LOF(h))
+        GET #h, , data
+        ok = -1
+    CATCH
+        data = ""
+    END TRY
+    CLOSE #h
+    wnReadFile% = ok
 END FUNCTION
 
 ' Parses template text into parts at the end of the parts.

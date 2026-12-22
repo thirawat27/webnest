@@ -25,7 +25,10 @@
 $IF WIN THEN
     DECLARE DYNAMIC LIBRARY "bcrypt"
         FUNCTION wnBCryptGenRandom& ALIAS "BCryptGenRandom" (BYVAL alg AS _OFFSET, BYVAL buf AS _OFFSET, BYVAL count AS _UNSIGNED LONG, BYVAL flags AS _UNSIGNED LONG)
+        FUNCTION wnBCryptOpen& ALIAS "BCryptOpenAlgorithmProvider" (BYVAL alg AS _OFFSET, BYVAL id AS _OFFSET, BYVAL impl AS _OFFSET, BYVAL flags AS _UNSIGNED LONG)
+        FUNCTION wnBCryptPbkdf2& ALIAS "BCryptDeriveKeyPBKDF2" (BYVAL alg AS _OFFSET, BYVAL pass AS _OFFSET, BYVAL passLen AS _UNSIGNED LONG, BYVAL salt AS _OFFSET, BYVAL saltLen AS _UNSIGNED LONG, BYVAL rounds AS _UNSIGNED _INTEGER64, BYVAL buf AS _OFFSET, BYVAL count AS _UNSIGNED LONG, BYVAL flags AS _UNSIGNED LONG)
     END DECLARE
+    DIM SHARED wngCSha256 AS _OFFSET ' HMAC-SHA256 of the system, once opened
 $END IF
 
 ' the pool of the fallback generator (used only when the system gives no
@@ -143,14 +146,15 @@ END FUNCTION
 '-------------------------------------------------------------------------------
 
 ' A signed token of claims (a JSON object) with secret. With seconds, it
-' gets "iat" (now) and "exp" (now + seconds), and JwtCheck refuses it after.
+' gets "iat" (now) and "exp" (now + seconds), and JwtCheck refuses it after:
+' below 0 it has expired already, 0 is a token that never does.
 '   t$ = JwtMake("{" + JsonPair("sub", JsonText("ann")) + "}", secret$, 3600)
 FUNCTION JwtMake$ (claims AS STRING, secret AS STRING, OPTIONAL seconds AS LONG = 0)
     DIM c AS STRING, q AS STRING, now AS _INTEGER64, extra AS STRING, p AS LONG, s AS STRING
     q = CHR$(34)
     c = LTRIM$(RTRIM$(claims))
     IF c = "" THEN c = "{}"
-    IF seconds > 0 THEN
+    IF seconds <> 0 THEN
         now = wnUnixTime&&
         extra = q + "iat" + q + ":" + LTRIM$(STR$(now)) + "," + q + "exp" + q + ":" + LTRIM$(STR$(now + seconds))
         p = _INSTRREV(c, "}")
@@ -203,13 +207,16 @@ END FUNCTION
 ' A claim of token as text ("" when missing): JwtClaim(t$, "sub"). It does
 ' not check the token: call JwtCheck first.
 FUNCTION JwtClaim$ (token AS STRING, name AS STRING)
-    DIM p1 AS LONG, p2 AS LONG, pl AS LONG
+    DIM p1 AS LONG, p2 AS LONG, pl AS LONG, x AS LONG
     JwtClaim$ = ""
     p1 = INSTR(token, "."): IF p1 = 0 THEN EXIT FUNCTION
     p2 = INSTR(p1 + 1, token, "."): IF p2 = 0 THEN EXIT FUNCTION
     pl = Json_Parse(Base64_Decode$(MID$(token, p1 + 1, p2 - p1 - 1)))
     IF pl = 0 THEN EXIT FUNCTION
-    JwtClaim$ = Json_Str$(pl, name)
+    ' the claim of just that name first: names such as https://a.b/role have
+    ' dots, which are steps in a path
+    IF Json_Type$(pl, "") = "object" THEN x = JsonObjectGet%(pl, name)
+    IF x > 0 THEN JwtClaim$ = Json_Str$(x, "") ELSE JwtClaim$ = Json_Str$(pl, name)
     Json_Free pl
 END FUNCTION
 
@@ -257,6 +264,11 @@ FUNCTION wnPbkdf2$ (password AS STRING, salt AS STRING, iterations AS LONG, byte
     DIM k AS STRING, ik AS STRING, ok AS STRING, u AS STRING, r AS STRING
     DIM blk AS LONG, it AS LONG
     DIM a1 AS _UNSIGNED _INTEGER64, a2 AS _UNSIGNED _INTEGER64, a3 AS _UNSIGNED _INTEGER64, a4 AS _UNSIGNED _INTEGER64
+    $IF WIN THEN
+        ' the same bytes from the system, about 30 times faster
+        r = wnSystemPbkdf2$(password, salt, iterations, bytes)
+        IF r <> "" THEN wnPbkdf2$ = r: EXIT FUNCTION
+    $END IF
     k = wnBlockKey$(password)
     ik = wnXorByte$(k, 54): ok = wnXorByte$(k, 92)
     DO WHILE LEN(r) < bytes
@@ -273,6 +285,21 @@ FUNCTION wnPbkdf2$ (password AS STRING, salt AS STRING, iterations AS LONG, byte
     LOOP
     wnPbkdf2$ = LEFT$(r, bytes)
 END FUNCTION
+
+$IF WIN THEN
+    ' PBKDF2-HMAC-SHA256 of Windows; "" when it cannot.
+    FUNCTION wnSystemPbkdf2$ (password AS STRING, salt AS STRING, iterations AS LONG, bytes AS LONG)
+        DIM id AS STRING, i AS LONG, r AS STRING
+        IF iterations < 1 OR bytes < 1 THEN EXIT FUNCTION
+        IF wngCSha256 = 0 THEN
+            FOR i = 1 TO 6: id = id + MID$("SHA256", i, 1) + CHR$(0): NEXT ' UTF-16
+            id = id + CHR$(0) + CHR$(0)
+            IF wnBCryptOpen(_OFFSET(wngCSha256), _OFFSET(id), 0, 8) <> 0 THEN wngCSha256 = 0: EXIT FUNCTION
+        END IF
+        r = STRING$(bytes, 0)
+        IF wnBCryptPbkdf2(wngCSha256, _OFFSET(password), LEN(password), _OFFSET(salt), LEN(salt), iterations, _OFFSET(r), bytes, 0) = 0 THEN wnSystemPbkdf2$ = r
+    END FUNCTION
+$END IF
 
 ' Random bytes when the system gives none: SHA-256 of a pool of the clock,
 ' the date and a counter. Weaker than the system's generator.

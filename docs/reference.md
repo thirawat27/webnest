@@ -42,7 +42,7 @@ are the module's own and may change.
   case. `GET` also takes `HEAD`; the answer to `HEAD` has no body.
 - `pattern$`: parts separated by `/`. `:name` takes one part that is not empty; `*` as the last
   part takes the rest, also nothing. Other parts must be equal. A `/` at the end of the pattern or
-  the path makes no difference.
+  the path makes no difference. Letters such as ก may come as they are or as `%XX`.
 
 | pattern | path | `Param` |
 |---|---|---|
@@ -61,11 +61,14 @@ are the module's own and may change.
 | `FormField(name$, [whenMissing$])` | a field of a body sent as `application/x-www-form-urlencoded` |
 | `RequestBody` | the body as it came |
 | `RequestHeader(name$)` | a header, in any letter case; `""` when missing |
-| `Cookie(name$)` | a cookie of the `Cookie` header, decoded |
+| `Cookie(name$)` | a cookie of the `Cookie` header, with `%XX` decoded (`+` stays `+`) |
 | `RequestMethod` | `GET`, `POST`, ... in capitals |
 | `RequestPath` | the path as it came, without the query: `/users/7` |
 | `QueryString` | the query as it came, without `?` |
 | `ClientAddress` | the address of the other computer: `127.0.0.1` |
+
+All of it is text that anybody can write. Look at it before `VAL`: `&H` and 17 hex digits give an
+Overflow error, which ends a program that does not catch it.
 
 ## The answer
 
@@ -76,13 +79,13 @@ The first answer of a request is sent; later ones are ignored. After it the conn
 | `Reply text$, [contentType$]` | the default type is `text/plain; charset=utf-8` |
 | `ReplyHtml html$` | `text/html; charset=utf-8` |
 | `ReplyJson json$` | `application/json; charset=utf-8` |
-| `ReplyFile file$` | the file, its type from `MimeType`; `404` when it is not there |
-| `ReplyTemplate file$` | the page of a template file (`Template`) as `text/html`; `500` when the file is not there |
-| `ReplyStatus status, [text$]` | the status, with its text (`404 Not Found`) or `text$` as the body |
+| `ReplyFile file$` | the file, its type from `MimeType`; `404` when it is not there, `503` when it cannot be read now (another program has it locked) |
+| `ReplyTemplate file$` | the page of a template file (`Template`) as `text/html`; `500` when the file is not there or cannot be read |
+| `ReplyStatus status, [text$]` | the status, with its text (`404 Not Found`) or `text$` as the body. `204` and `304` never have a body |
 | `Redirect url$, [status]` | `Location: url$` with `303` (the browser follows with `GET`), or `301`, `302`, `307`, `308` |
 | `SetStatus status` | the status of the next answer (default 200) |
-| `SetHeader name$, value$` | one more header line of the next answer |
-| `SetCookie name$, value$, [maxAge]` | `maxAge` in seconds; 0 until the browser closes, -1 removes the cookie. Cookies are `HttpOnly`, `SameSite=Lax`, for the whole site |
+| `SetHeader name$, value$` | one more header line of the next answer; line ends in it are left out |
+| `SetCookie name$, value$, [maxAge]` | `maxAge` in seconds; 0 until the browser closes, -1 removes the cookie. Cookies are `HttpOnly`, `SameSite=Lax`, for the whole site, and `Secure` when a proxy says with `X-Forwarded-Proto: https` that the browser used https |
 | `Replied` | -1 once the request has an answer |
 
 ## Text helpers
@@ -150,6 +153,9 @@ What is understood, as in CommonMark with GitHub's tables and strikethrough:
 - `***`, `---` or `___` rules;
 - `\` before punctuation keeps it as it is; entities such as `&amp;` and `&#169;` are kept.
 
+A link in the text of a link stays, and the outer one is text. A URL with more than 32 `(` in each
+other is text too.
+
 Links and images to `javascript:`, `vbscript:`, `file:` and `data:` (other than `data:image/png`,
 `gif`, `jpeg` and `webp`) are not made: the text stays as it was written. Bytes that may not be
 in a URL become `%XX` (Thai in a link works). Not understood: reference links (`[text][ref]`),
@@ -167,9 +173,9 @@ footnotes, task lists and bare URLs.
 | `RandomBytes(count)` | bytes from the system's generator: `BCryptGenRandom` on Windows, `/dev/urandom` on Linux and macOS (when neither works, SHA-256 of the clock, which is weaker) |
 | `RandomToken([bytes])` | `bytes` random bytes (32 unless given) as URL-safe Base64: 43 letters, digits, `-` and `_` |
 | `Uuid` | a random UUID, version 4: `1b4e28ba-2fa1-4d2c-883f-0016d3cca427` |
-| `JwtMake(claims$, secret$, [seconds])` | a JSON Web Token: header `{"alg":"HS256","typ":"JWT"}`, `claims$` (a JSON object; `""` is `{}`), HMAC-SHA256 signature. With `seconds`, `"iat"` (now) and `"exp"` (now + `seconds`) are added |
+| `JwtMake(claims$, secret$, [seconds])` | a JSON Web Token: header `{"alg":"HS256","typ":"JWT"}`, `claims$` (a JSON object; `""` is `{}`), HMAC-SHA256 signature. With `seconds`, `"iat"` (now) and `"exp"` (now + `seconds`) are added; below 0 the token has expired already, 0 (the default) adds neither |
 | `JwtCheck(token$, secret$)` | -1 when the token was signed with `secret$`, its `alg` is `HS256`, its claims are an object, `exp` (when there) is after now and `nbf` (when there) not after now |
-| `JwtClaim(token$, name$)` | a claim as text (a string without its quotes, a number as written); it does not check the token |
+| `JwtClaim(token$, name$)` | a claim as text (a string without its quotes, a number as written); it does not check the token. `name$` is a claim by its whole name (`https://a.b/role`), or else a path (`user.id`) |
 | `WebSocketAccept(key$)` | the `Sec-WebSocket-Accept` of a `Sec-WebSocket-Key` |
 
 The hash, json and datetime modules of the standard library come with these, so `Hash_Sha256`,
@@ -193,7 +199,10 @@ The hash, json and datetime modules of the standard library come with these, so 
 | `CsrfCheck` | -1 when the form field `csrf`, or else the header `X-CSRF-Token`, is the token of the session |
 
 Sessions live in the memory of the program: up to 10000 (the one unused longest goes first),
-each until it is not used for `SessionMaxAge` seconds. The session cookie is `HttpOnly` and
+each until it is not used for `SessionMaxAge` seconds. A page with `CsrfField` starts a session for
+every visitor without one, so 10000 requests to such a page push out the sessions of people who
+are logged in: on the open internet, let the proxy limit how many requests one address may send.
+The session cookie is `HttpOnly` and
 `SameSite=Lax` and lasts until the browser closes.
 
 ## WebSockets
@@ -219,11 +228,15 @@ each until it is not used for `SessionMaxAge` seconds. The session cookie is `Ht
 The handshake needs `GET`, `Upgrade: websocket`, `Connection: Upgrade`,
 `Sec-WebSocket-Version: 13` (else `426`) and a `Sec-WebSocket-Key` of 16 bytes (else `400`).
 webnest closes a socket with 1002 when a frame is not masked, has reserved bits, is a control
-frame over 125 bytes or in pieces, or a continuation comes without a start; with 1007 when a text
-message is not UTF-8; and with 1009 when a message is larger than `SocketMaxMessage`. Pings are
+frame over 125 bytes or in pieces, a continuation comes without a start, or a close frame has a
+code that may not be sent; with 1007 when a text message or a close reason is not UTF-8; and with 1009 when a message is larger than `SocketMaxMessage`. Pings are
 answered with pongs. No extensions (compression) and no subprotocols. During `SocketMessage` and
 `SocketClosed` there is no request: `RequestMethod` is `""` and `RequestPath` the socket's path.
 `WebClose` closes every socket with 1001.
+
+A reason longer than 123 bytes is cut at a whole character. A socket that sent nothing for a second
+is looked at 50 times a second, so its next message can come up to 0.02 s later. Closing a socket
+whose other side has stopped reading can hold the program up for a second.
 
 ## How a request is handled
 
@@ -234,11 +247,15 @@ answered with pongs. No extensions (compression) and no subprotocols. During `So
    `GET` gets a file of `WebFiles`, and anything else `404 Not Found`.
 
 Requests that never become whole are answered by webnest itself, without a turn of the loop:
-`400` (not HTTP), `408` (too slow), `411` (a `Transfer-Encoding` body), `413` (too large) and
-`431` (headers over 64 KB).
+`400` (not HTTP, or a `Content-Length` that is not one number), `408` (too slow), `411` (a
+`Transfer-Encoding` body), `413` (too large) and `431` (headers over 64 KB). A client that sends
+`Expect: 100-continue` is told to go on when its headers are right.
 
-`WebOpen` and `WebPoll` also give -1 for each event of a WebSocket (after the requests that are
-whole), one event a turn, the sockets in turn so that none waits behind another.
+When all 64 connections are taken, one that has sent nothing for a second is closed for the next.
+
+`WebOpen` and `WebPoll` also give -1 for each event of a WebSocket, one event a turn. Requests and
+events take turns when both are waiting, and so do the connections and the sockets, so that none
+waits behind another.
 
 ## Modules
 

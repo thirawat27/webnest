@@ -14,6 +14,16 @@ Show "tables", "| Name | Age | City |" + lf$ + "|:-----|----:|:----:|" + lf$ + "
 Show "rules", "***" + lf$ + "- - -" + lf$ + "___"
 Show "raw HTML is text", "<script>alert(1)</script>" + lf$ + "" + lf$ + "<b>bold</b> & " + q$ + "quotes" + q$ + " 5 > 3"
 Show "Thai", "# สวัสดี" + lf$ + "" + lf$ + "ภาษาไทย **ตัวหนา** และ *ตัวเอียง* กับ `โค้ด`" + lf$ + "" + lf$ + "- หนึ่ง" + lf$ + "- สอง"
+Show "entities in links and titles", "[a](/x?a=1&amp;b=2 " + q$ + "T &amp; &copy; <i>" + q$ + ") ![b](/&#x0e01;.png) [c](&#106;avascript:x) [d](java&#x73;cript:x)"
+Show "a link in a link", "[a [b](/b) c](/c) [![i](/i.png)](/d)"
+Show "a tab after the marker", "-" + CHR$(9) + "foo" + lf$ + "-" + CHR$(9) + "bar" + lf$ + "" + lf$ + "1." + CHR$(9) + "one"
+Show "a blank line after a nested list", "- a" + lf$ + "  - b" + lf$ + "" + lf$ + "  c" + lf$ + "- d"
+' work that doubled with every level: this would never end
+deep$ = "": FOR i = 1 TO 60: deep$ = deep$ + SPACE$(i * 2 - 2) + "- x" + lf$: NEXT
+h$ = MarkdownHtml(deep$)
+PRINT "== 60 lists in each other:"; Times(h$, "<ul>"); Times(h$, "</ul>"); Times(h$, "<li>x")
+a$ = "": FOR i = 1 TO 2000: a$ = a$ + "[a](": NEXT
+PRINT "== links that never close:"; (MarkdownHtml(a$) = "<p>" + a$ + "</p>" + lf$)
 ' HTML let through when asked, and links that are refused either way
 PRINT "== raw HTML let through"
 PRINT MarkdownHtml("<div class=" + q$ + "x" + q$ + ">" + lf$ + "block" + lf$ + "</div>" + lf$ + lf$ + "a <b>b</b> [c](javascript:x)", -1)
@@ -26,3 +36,13 @@ SUB Show (title AS STRING, text AS STRING)
     PRINT "== " + title
     PRINT MarkdownHtml(text);
 END SUB
+
+' How many times part is in s.
+FUNCTION Times& (s AS STRING, part AS STRING)
+    DIM n AS LONG, p AS LONG
+    p = INSTR(s, part)
+    DO WHILE p
+        n = n + 1: p = INSTR(p + 1, s, part)
+    LOOP
+    Times& = n
+END FUNCTION

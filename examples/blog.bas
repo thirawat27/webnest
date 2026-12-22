@@ -36,7 +36,9 @@ DO WHILE WebOpen
     END IF
 
     IF Route("GET", "/post/:id") THEN
-        i = VAL(Param("id"))
+        i = 0 ' found by its text: VAL of what a visitor sends can stop the program
+        FOR k = 1 TO count: IF Param("id") = LTRIM$(STR$(k)) THEN i = k
+        NEXT
         IF i < 1 OR i > count THEN
             ReplyStatus 404
         ELSE
