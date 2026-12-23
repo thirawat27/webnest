@@ -32,6 +32,18 @@ qbit install ./webnest        # หรือจากสำเนาของ re
 
 `qbit update webnest` อัปเดตเป็นรุ่นใหม่ ดู package อื่นได้ที่ [ทะเบียนของ qbit](https://github.com/thirawat27/qbit-registry)
 
+## Showcase
+
+<table align="center">
+  <tr>
+    <td width="50%" align="center"><a href="docs/images/post.png"><img src="docs/images/post.png" width="100%" alt="A post of the blog"></a><br><b><a href="examples/blog.bas">blog</a></b><br>Markdown เทมเพลต และภาษาไทย</td>
+    <td width="50%" align="center"><a href="docs/images/new.png"><img src="docs/images/new.png" width="100%" alt="Writing a post after the login"></a><br><b><a href="examples/blog.bas">blog: เขียนโพสต์</a></b><br>ล็อกอิน เซสชัน และโทเค็น CSRF</td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><a href="docs/images/chat.png"><img src="docs/images/chat.png" width="100%" alt="Two people in the chat"></a><br><b><a href="examples/chat.bas">chat</a></b><br>WebSocket: ทุกคนเห็นข้อความทันที</td>
+  </tr>
+</table>
+
 ## ตัวอย่าง
 
 | | |
@@ -276,7 +288,7 @@ webnest ใช้ HTTP/1.1 ตอบหนึ่งคำขอต่อหน�
 
 `tests/cases` มีโปรแกรมที่เปิดเซิร์ฟเวอร์แล้วคุยกับมันผ่านการเชื่อมต่อจริง CI รันด้วย conformance runner ของ QBNex
 บน Windows, Linux และ macOS ค่าทดสอบมาจาก RFC 4231 (HMAC), RFC 7914 (PBKDF2), RFC 7515 (JWS) และ RFC 6455 (WebSocket)
-และ Markdown ตรวจเทียบกับ markdown-it ส่วน `wsclient.bas` ใช้โมดูล `ws` ของ QBNex 2.4.1 ขึ้นไป (ตัว webnest เองต้องการแค่ 2.3.2)
+และ Markdown ตรวจเทียบกับ markdown-it
 
 ```sh
 cargo run --release -p qbnex-conformance -- --qb ./qb --cases ../webnest/tests/cases

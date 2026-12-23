@@ -21,6 +21,7 @@ DO WHILE WebOpen
 
     IF SocketClosed("/chat") THEN
         SocketBroadcast ChatLine$("*", nick(Slot) + " left")
+        nick(Slot) = ""
     END IF
 LOOP
 SYSTEM

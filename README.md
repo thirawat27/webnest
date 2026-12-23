@@ -35,6 +35,18 @@ qbit install ./webnest        # or from a copy of this repository
 `qbit update webnest` gets a newer version. More packages:
 [qbit registry](https://github.com/thirawat27/qbit-registry).
 
+## Showcase
+
+<table align="center">
+  <tr>
+    <td width="50%" align="center"><a href="docs/images/post.png"><img src="docs/images/post.png" width="100%" alt="A post of the blog"></a><br><b><a href="examples/blog.bas">blog</a></b><br>Markdown, templates and Thai text</td>
+    <td width="50%" align="center"><a href="docs/images/new.png"><img src="docs/images/new.png" width="100%" alt="Writing a post after the login"></a><br><b><a href="examples/blog.bas">blog: a new post</a></b><br>A login, a session and a CSRF token</td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><a href="docs/images/chat.png"><img src="docs/images/chat.png" width="100%" alt="Two people in the chat"></a><br><b><a href="examples/chat.bas">chat</a></b><br>WebSockets: everybody sees it as it is said</td>
+  </tr>
+</table>
+
 ## Examples
 
 | | |
@@ -287,8 +299,7 @@ answered while the others wait, so a slow one (such as `PasswordHash`) holds the
 `tests/cases` holds programs that start a server and talk to it over real connections. CI runs
 them with the QBNex conformance runner on Windows, Linux and macOS. The vectors of the tests are
 those of RFC 4231 (HMAC), RFC 7914 (PBKDF2), RFC 7515 (JWS) and RFC 6455 (WebSocket), and the
-Markdown is checked against markdown-it. `wsclient.bas` uses the `ws` client module of QBNex 2.4.1
-or later (webnest itself needs only 2.3.2):
+Markdown is checked against markdown-it.
 
 ```sh
 cargo run --release -p qbnex-conformance -- --qb ./qb --cases ../webnest/tests/cases

@@ -1,12 +1,12 @@
 [package]
 name = "webnest"
-version = "0.2.0"
+version = "0.2.1"
 description = "Web servers, JSON APIs and WebSockets as plain BASIC statements: routes, forms, cookies, files, templates, Markdown, logins with sessions, password hashes, CSRF and JWT"
 license = "MIT"
 repository = "https://github.com/thirawat27/webnest"
 homepage = "https://github.com/thirawat27/webnest"
 keywords = ["web", "http", "server", "api", "websocket", "template", "markdown", "session", "jwt", "password"]
-qbnex = ">=2.3.2"
+qbnex = ">=2.6.2"
 abi = 1
 
 [modules]

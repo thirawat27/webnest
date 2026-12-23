@@ -263,5 +263,4 @@ waits behind another.
 
 `'$IMPORT:'webnest'` brings everything. The parts that do not need a server can be imported
 alone: `webnest_template` (templates), `webnest_markdown` (`MarkdownHtml`) and `webnest_crypto`
-(passwords, keys, tokens). webnest needs QBNex 2.3.2 or later; the test `wsclient.bas` uses the
-`ws` client module of QBNex 2.4.1 or later.
+(passwords, keys, tokens). webnest needs QBNex 2.6.2 or later.
