@@ -36,7 +36,7 @@ FUNCTION MarkdownHtml$ (text AS STRING, OPTIONAL rawHtml AS LONG = 0)
             CASE ELSE: r = r + c
         END SELECT
     NEXT
-    MarkdownHtml$ = wnMdBlocks$(r, 0, gap, rawHtml)
+    MarkdownHtml$ = wnMdBlocks$(r, 0, gap, rawHtml, 0)
 END FUNCTION
 
 '-------------------------------------------------------------------------------
@@ -45,8 +45,9 @@ END FUNCTION
 
 ' The HTML of the blocks of text (lines with LF). tight: paragraphs without
 ' <p> (a list item of a tight list). gap becomes -1 when a blank line is
-' between two blocks.
-FUNCTION wnMdBlocks$ (text AS STRING, tight AS LONG, gap AS LONG, rawHtml AS LONG)
+' between two blocks. level: how many lists and quotes it is in; past 100 they
+' are text, because each level goes over all that is inside it once more.
+FUNCTION wnMdBlocks$ (text AS STRING, tight AS LONG, gap AS LONG, rawHtml AS LONG, level AS LONG)
     DIM n AS LONG, i AS LONG, j AS LONG, p AS LONG, q AS LONG
     DIM out AS STRING, ln AS STRING, s AS STRING, ind AS LONG, body AS STRING
     DIM pending AS LONG, k AS LONG, fch AS STRING, flen AS LONG, info AS STRING
@@ -147,7 +148,7 @@ FUNCTION wnMdBlocks$ (text AS STRING, tight AS LONG, gap AS LONG, rawHtml AS LON
         END IF
 
         ' > quote
-        IF LEFT$(s, 1) = ">" THEN
+        IF LEFT$(s, 1) = ">" AND level < 100 THEN
             body = ""
             j = i
             DO WHILE j <= n
@@ -165,14 +166,14 @@ FUNCTION wnMdBlocks$ (text AS STRING, tight AS LONG, gap AS LONG, rawHtml AS LON
                 j = j + 1
             LOOP
             g = 0
-            out = out + "<blockquote>" + CHR$(10) + wnMdBlocks$(body, 0, g, rawHtml) + "</blockquote>" + CHR$(10)
+            out = out + "<blockquote>" + CHR$(10) + wnMdBlocks$(body, 0, g, rawHtml, level + 1) + "</blockquote>" + CHR$(10)
             i = j
             _CONTINUE
         END IF
 
         ' - list
-        IF wnMdMarker(s) THEN
-            out = out + wnMdList$(lines(), i, n, rawHtml)
+        IF wnMdMarker(s) AND level < 100 THEN
+            out = out + wnMdList$(lines(), i, n, rawHtml, level)
             IF wnMdBlank(lines(i - 1)) THEN pending = -1 ' blank lines went by after it
             _CONTINUE
         END IF
@@ -227,7 +228,7 @@ FUNCTION wnMdBlocks$ (text AS STRING, tight AS LONG, gap AS LONG, rawHtml AS LON
 END FUNCTION
 
 ' The list that starts at line i; i moves past it.
-FUNCTION wnMdList$ (lines() AS STRING, i AS LONG, n AS LONG, rawHtml AS LONG)
+FUNCTION wnMdList$ (lines() AS STRING, i AS LONG, n AS LONG, rawHtml AS LONG, level AS LONG)
     DIM ln AS STRING, ind AS LONG, s AS STRING, mk AS STRING, kind AS STRING
     DIM w AS LONG, content AS LONG, first AS STRING, items AS LONG, j AS LONG
     DIM loose AS LONG, blank AS LONG, body AS STRING, startNo AS STRING, g AS LONG
@@ -306,7 +307,7 @@ FUNCTION wnMdList$ (lines() AS STRING, i AS LONG, n AS LONG, rawHtml AS LONG)
     ' has <p>: making it again would double the work with every level
     FOR k = 1 TO items
         g = 0
-        bodies(k) = wnMdBlocks$(bodies(k), -1, g, rawHtml)
+        bodies(k) = wnMdBlocks$(bodies(k), -1, g, rawHtml, level + 1)
         IF g THEN loose = -1
     NEXT
 
@@ -513,9 +514,9 @@ FUNCTION wnMdRule% (s AS STRING)
 END FUNCTION
 
 ' The length of the ``` or ~~~ that opens a fence in s; 0 when s is none.
-FUNCTION wnMdFence% (s AS STRING)
+FUNCTION wnMdFence& (s AS STRING)
     DIM c AS STRING, k AS LONG
-    wnMdFence% = 0
+    wnMdFence& = 0
     c = LEFT$(s, 1)
     IF c <> "`" AND c <> "~" THEN EXIT FUNCTION
     k = 0
@@ -524,7 +525,7 @@ FUNCTION wnMdFence% (s AS STRING)
     LOOP
     IF k < 3 THEN EXIT FUNCTION
     IF c = "`" AND INSTR(k + 1, s, "`") > 0 THEN EXIT FUNCTION
-    wnMdFence% = k
+    wnMdFence& = k
 END FUNCTION
 
 ' -1 when s (no indent) starts a list item.
@@ -557,17 +558,21 @@ END FUNCTION
 ' -1 when ln may end in paragraph text that a lazy line can go on (not a
 ' heading, rule, fence or empty list item).
 FUNCTION wnMdText% (ln AS STRING)
-    DIM s AS STRING, mk AS STRING
+    DIM s AS STRING, mk AS STRING, k AS LONG
     wnMdText% = 0
     IF wnMdBlank(ln) THEN EXIT FUNCTION
     s = MID$(ln, wnMdIndent(ln) + 1)
     IF wnMdIndent(ln) < 4 THEN
         IF wnMdHeading(s) OR wnMdRule(s) OR wnMdFence(s) > 0 THEN EXIT FUNCTION
+        k = 1
         DO
-            mk = wnMdMarkerText$(s)
+            mk = wnMdMarkerText$(MID$(s, k, 11)) ' the longest marker and what follows
             IF mk = "" THEN EXIT DO
-            s = LTRIM$(wnMdTabs$(MID$(s, LEN(mk) + 1), 0))
-            IF s = "" THEN EXIT FUNCTION
+            k = k + LEN(mk)
+            DO WHILE MID$(s, k, 1) = " " OR MID$(s, k, 1) = CHR$(9)
+                k = k + 1
+            LOOP
+            IF k > LEN(s) THEN EXIT FUNCTION
         LOOP
     END IF
     wnMdText% = -1
@@ -630,12 +635,12 @@ FUNCTION wnMdTabs$ (ln AS STRING, col AS LONG)
     wnMdTabs$ = r
 END FUNCTION
 
-FUNCTION wnMdIndent% (ln AS STRING)
+FUNCTION wnMdIndent& (ln AS STRING)
     DIM k AS LONG
     DO WHILE MID$(ln, k + 1, 1) = " "
         k = k + 1
     LOOP
-    wnMdIndent% = k
+    wnMdIndent& = k
 END FUNCTION
 
 FUNCTION wnMdBlank% (ln AS STRING)
@@ -656,6 +661,9 @@ FUNCTION wnMdInline$ (text AS STRING, rawHtml AS LONG)
     REDIM node(1 TO 16) AS STRING, dNode(1 TO 16) AS LONG, dCh(1 TO 16) AS STRING
     REDIM dCnt(1 TO 16) AS LONG, dOrig(1 TO 16) AS LONG, dOpen(1 TO 16) AS LONG
     REDIM dClose(1 TO 16) AS LONG, dOn(1 TO 16) AS LONG, dPre(1 TO 16) AS STRING, dPost(1 TO 16) AS STRING
+
+    REDIM closes(0 TO 0) AS LONG
+    IF INSTR(text, "[") THEN wnMdPairs text, closes()
 
     p = 1
     DO WHILE p <= LEN(text)
@@ -728,9 +736,9 @@ FUNCTION wnMdInline$ (text AS STRING, rawHtml AS LONG)
             CASE "!", "["
                 k = 0
                 IF c = "!" THEN
-                    IF MID$(text, p + 1, 1) = "[" THEN k = wnMdLink(text, p + 1, -1, x, rawHtml)
+                    IF MID$(text, p + 1, 1) = "[" THEN k = wnMdLink(text, p + 1, closes(p + 2), -1, x, rawHtml)
                 ELSE
-                    k = wnMdLink(text, p, 0, x, rawHtml)
+                    k = wnMdLink(text, p, closes(p + 1), 0, x, rawHtml)
                 END IF
                 IF k THEN
                     cur = cur + x: p = k
@@ -818,30 +826,42 @@ FUNCTION wnMdInline$ (text AS STRING, rawHtml AS LONG)
     wnMdInline$ = r
 END FUNCTION
 
-' A [link](url "title") or ![image](src) whose [ is at p: its HTML goes to
-' html, and the position after it is given; 0 when there is none.
-FUNCTION wnMdLink% (text AS STRING, p AS LONG, image AS LONG, html AS STRING, rawHtml AS LONG)
+' For every position of text, the ] that closes a [ just before it, 0 when none
+' does: closes(p + 1) is that of the [ at p. A ] after a \ or in `code` is text.
+' From the end to the start, because looking from every [ is slow.
+SUB wnMdPairs (text AS STRING, closes() AS LONG)
+    DIM q AS LONG, e AS LONG, i AS LONG, n AS LONG
+    n = LEN(text)
+    REDIM closes(0 TO n + 2) AS LONG
+    REDIM ticks(0 TO n) AS LONG ' where the next run of so many ` or more is
+    FOR q = n TO 1 STEP -1
+        SELECT CASE ASC(text, q)
+            CASE 92 ' \
+                closes(q) = closes(q + 2): e = 0
+            CASE 96 ' `
+                e = e + 1
+                IF ticks(e) THEN closes(q) = closes(ticks(e) + e) ELSE closes(q) = closes(q + e)
+                IF MID$(text, q - 1, 1) <> "`" OR q = 1 THEN
+                    FOR i = 1 TO e: ticks(i) = q: NEXT
+                END IF
+            CASE 91 ' [
+                IF closes(q + 1) THEN closes(q) = closes(closes(q + 1) + 1)
+                e = 0
+            CASE 93 ' ]
+                closes(q) = q: e = 0
+            CASE ELSE
+                closes(q) = closes(q + 1): e = 0
+        END SELECT
+    NEXT
+END SUB
+
+' A [link](url "title") or ![image](src) whose [ is at p and its ] at closeAt:
+' its HTML goes to html, and the position after it is given; 0 when there is
+' none.
+FUNCTION wnMdLink& (text AS STRING, p AS LONG, closeAt AS LONG, image AS LONG, html AS STRING, rawHtml AS LONG)
     DIM q AS LONG, depth AS LONG, c AS STRING, label AS STRING, url AS STRING, title AS STRING
-    DIM closeAt AS LONG, e AS LONG, h AS STRING, plain AS STRING, i AS LONG, inTag AS LONG
-    wnMdLink% = 0
-    ' the ] that closes the [
-    q = p + 1: depth = 1
-    DO WHILE q <= LEN(text)
-        c = MID$(text, q, 1)
-        IF c = "\" THEN
-            q = q + 1
-        ELSEIF c = "`" THEN
-            e = wnMdRun(text, q, "`")
-            i = INSTR(q + e, text, STRING$(e, "`"))
-            IF i THEN q = i + e - 1 ELSE q = q + e - 1
-        ELSEIF c = "[" THEN
-            depth = depth + 1
-        ELSEIF c = "]" THEN
-            depth = depth - 1
-            IF depth = 0 THEN closeAt = q: EXIT DO
-        END IF
-        q = q + 1
-    LOOP
+    DIM e AS LONG, h AS STRING, plain AS STRING, i AS LONG, inTag AS LONG
+    wnMdLink& = 0
     IF closeAt = 0 THEN EXIT FUNCTION
     IF MID$(text, closeAt + 1, 1) <> "(" THEN EXIT FUNCTION
     label = MID$(text, p + 1, closeAt - p - 1)
@@ -929,19 +949,19 @@ FUNCTION wnMdLink% (text AS STRING, p AS LONG, image AS LONG, html AS STRING, ra
     ELSE
         ' no link in a link: the inner one stays, and this [ is text. The label
         ' is not made again, which would double the work with every level
-        IF INSTR(h, "<a href=") THEN html = "[" + h: wnMdLink% = closeAt: EXIT FUNCTION
+        IF INSTR(h, "<a href=") THEN html = "[" + h: wnMdLink& = closeAt: EXIT FUNCTION
         html = "<a href=" + CHR$(34) + url + CHR$(34)
         IF title <> "" THEN html = html + " title=" + CHR$(34) + wnMdAttr$(title) + CHR$(34)
         html = html + ">" + h + "</a>"
     END IF
-    wnMdLink% = q + 1
+    wnMdLink& = q + 1
 END FUNCTION
 
 ' An autolink <https://...> or <name@host> at p: its HTML goes to html, and
 ' the position after it is given; 0 when there is none.
-FUNCTION wnMdAutolink% (text AS STRING, p AS LONG, html AS STRING)
+FUNCTION wnMdAutolink& (text AS STRING, p AS LONG, html AS STRING)
     DIM e AS LONG, s AS STRING, k AS LONG, c AS STRING, u AS STRING, at AS LONG
-    wnMdAutolink% = 0
+    wnMdAutolink& = 0
     e = INSTR(p + 1, text, ">")
     IF e = 0 THEN EXIT FUNCTION
     s = MID$(text, p + 1, e - p - 1)
@@ -955,35 +975,35 @@ FUNCTION wnMdAutolink% (text AS STRING, p AS LONG, html AS STRING)
         u = wnMdUrl$(s)
         IF u = CHR$(0) THEN EXIT FUNCTION
         html = "<a href=" + CHR$(34) + u + CHR$(34) + ">" + wnMdEsc$(s) + "</a>"
-        wnMdAutolink% = e + 1
+        wnMdAutolink& = e + 1
         EXIT FUNCTION
     END IF
     at = INSTR(s, "@")
     IF at > 1 AND at < LEN(s) AND INSTR(MID$(s, at + 1), ".") > 0 AND INSTR(s, "\") = 0 THEN
         html = "<a href=" + CHR$(34) + "mailto:" + wnMdUrl$(s) + CHR$(34) + ">" + wnMdEsc$(s) + "</a>"
-        wnMdAutolink% = e + 1
+        wnMdAutolink& = e + 1
     END IF
 END FUNCTION
 
 ' An HTML tag at p (only when HTML is let through): as it is in html, and the
 ' position after it; 0 when there is none.
-FUNCTION wnMdTag% (text AS STRING, p AS LONG, html AS STRING)
+FUNCTION wnMdTag& (text AS STRING, p AS LONG, html AS STRING)
     DIM c AS STRING, e AS LONG
-    wnMdTag% = 0
+    wnMdTag& = 0
     c = MID$(text, p + 1, 1)
     IF c = "/" OR c = "!" OR c = "?" THEN c = MID$(text, p + 2, 1)
     IF NOT (wnMdLetter(c) OR MID$(text, p + 1, 1) = "!") THEN EXIT FUNCTION
     e = INSTR(p, text, ">")
     IF e = 0 THEN EXIT FUNCTION
     html = MID$(text, p, e - p + 1)
-    wnMdTag% = e + 1
+    wnMdTag& = e + 1
 END FUNCTION
 
 ' The position after an entity (&amp; &#123; &#x1F;) at p; 0 when there is
 ' none.
-FUNCTION wnMdEntity% (text AS STRING, p AS LONG)
+FUNCTION wnMdEntity& (text AS STRING, p AS LONG)
     DIM q AS LONG, c AS STRING, k AS LONG, isHex AS LONG
-    wnMdEntity% = 0
+    wnMdEntity& = 0
     q = p + 1
     IF MID$(text, q, 1) = "#" THEN
         q = q + 1
@@ -1005,7 +1025,7 @@ FUNCTION wnMdEntity% (text AS STRING, p AS LONG)
         LOOP
         IF k < 2 OR k > 32 THEN EXIT FUNCTION
     END IF
-    IF MID$(text, q, 1) = ";" THEN wnMdEntity% = q + 1
+    IF MID$(text, q, 1) = ";" THEN wnMdEntity& = q + 1
 END FUNCTION
 
 ' url as it goes into href or src: bytes that may not be in a URL as %XX,
@@ -1116,12 +1136,12 @@ FUNCTION wnMdEsc$ (text AS STRING)
 END FUNCTION
 
 ' How many c are in a row at p.
-FUNCTION wnMdRun% (text AS STRING, p AS LONG, c AS STRING)
+FUNCTION wnMdRun& (text AS STRING, p AS LONG, c AS STRING)
     DIM k AS LONG
     DO WHILE MID$(text, p + k, 1) = c AND p + k <= LEN(text)
         k = k + 1
     LOOP
-    wnMdRun% = k
+    wnMdRun& = k
 END FUNCTION
 
 FUNCTION wnMdPunct% (c AS STRING)

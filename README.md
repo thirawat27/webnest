@@ -86,7 +86,8 @@ digits give an Overflow error, which ends the program.
 
 ```basic
 Reply "plain text"                        ' 200, text/plain
-ReplyHtml "<h1>A page</h1>"               ' text/html
+ReplyPage "Shop", "<h1>A page</h1>"       ' a whole page: title, UTF-8, fit for phones
+ReplyHtml "<h1>A page</h1>"               ' only this, as text/html
 ReplyJson "{" + JsonPair("ok", "true") + "}"
 ReplyFile "report.pdf"                    ' the type comes from the extension
 ReplyStatus 404                           ' or ReplyStatus 403, "Members only"
@@ -112,7 +113,8 @@ A `GET` request that no route answered is looked up in the folder. A folder give
 ## Text helpers
 
 `HtmlText(s$)` makes text safe inside HTML. `JsonText(s$)` makes a JSON string, and
-`JsonPair(name$, value$)` one `"name": value` of an object. `UrlEncode`, `UrlDecode`,
+`JsonField(name$, text$)` one `"name": "text"` of an object; `JsonPair(name$, value$)` is
+the same for a number, `true` or other JSON. `UrlEncode`, `UrlDecode`,
 `MimeType(file$)` and `StatusText(404)` complete them. For reading JSON, QBNex has the `json`
 module: `'$IMPORT:'json'`.
 

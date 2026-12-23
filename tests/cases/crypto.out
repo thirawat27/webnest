@@ -41,3 +41,7 @@ never expires: []
 names: admin 7
 dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk
 RFC 7515: 0  joe 1300819380
+header:-1 -1  ann true
+wrong key, expired, forged, none: 0  0  0  0 
+other headers: 0  0  0  0  0  0  0  0 
+no claims: []

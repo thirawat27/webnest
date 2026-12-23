@@ -169,20 +169,22 @@ FUNCTION JwtMake$ (claims AS STRING, secret AS STRING, OPTIONAL seconds AS LONG 
 END FUNCTION
 
 ' -1 when token was signed with secret (HS256), its claims are a JSON
-' object, and it has not expired ("exp") and is valid already ("nbf").
+' object, and it has not expired ("exp") and is valid already ("nbf"). token
+' may be the whole Authorization header, "Bearer <token>".
 FUNCTION JwtCheck% (token AS STRING, secret AS STRING)
-    DIM p1 AS LONG, p2 AS LONG, h AS LONG, pl AS LONG, alg AS STRING, now AS DOUBLE, ok AS LONG
+    DIM p1 AS LONG, p2 AS LONG, h AS LONG, pl AS LONG, alg AS STRING, now AS DOUBLE, ok AS LONG, t AS STRING
     JwtCheck% = 0
-    p1 = INSTR(token, "."): IF p1 = 0 THEN EXIT FUNCTION
-    p2 = INSTR(p1 + 1, token, "."): IF p2 = 0 THEN EXIT FUNCTION
-    IF INSTR(p2 + 1, token, ".") THEN EXIT FUNCTION
-    IF NOT SafeEqual%(MID$(token, p2 + 1), Base64_Encode$(wnHmac$(secret, LEFT$(token, p2 - 1)), -1)) THEN EXIT FUNCTION
-    h = Json_Parse(Base64_Decode$(LEFT$(token, p1 - 1)))
+    t = wnBearer$(token)
+    p1 = INSTR(t, "."): IF p1 = 0 THEN EXIT FUNCTION
+    p2 = INSTR(p1 + 1, t, "."): IF p2 = 0 THEN EXIT FUNCTION
+    IF INSTR(p2 + 1, t, ".") THEN EXIT FUNCTION
+    IF NOT SafeEqual%(MID$(t, p2 + 1), Base64_Encode$(wnHmac$(secret, LEFT$(t, p2 - 1)), -1)) THEN EXIT FUNCTION
+    h = Json_Parse(Base64_Decode$(LEFT$(t, p1 - 1)))
     IF h = 0 THEN EXIT FUNCTION
     alg = Json_Str$(h, "alg")
     Json_Free h
     IF alg <> "HS256" THEN EXIT FUNCTION
-    pl = Json_Parse(Base64_Decode$(MID$(token, p1 + 1, p2 - p1 - 1)))
+    pl = Json_Parse(Base64_Decode$(MID$(t, p1 + 1, p2 - p1 - 1)))
     IF pl = 0 THEN EXIT FUNCTION
     now = wnUnixTime&&
     ok = (Json_Type$(pl, "") = "object")
@@ -207,11 +209,12 @@ END FUNCTION
 ' A claim of token as text ("" when missing): JwtClaim(t$, "sub"). It does
 ' not check the token: call JwtCheck first.
 FUNCTION JwtClaim$ (token AS STRING, name AS STRING)
-    DIM p1 AS LONG, p2 AS LONG, pl AS LONG, x AS LONG
+    DIM p1 AS LONG, p2 AS LONG, pl AS LONG, x AS LONG, t AS STRING
     JwtClaim$ = ""
-    p1 = INSTR(token, "."): IF p1 = 0 THEN EXIT FUNCTION
-    p2 = INSTR(p1 + 1, token, "."): IF p2 = 0 THEN EXIT FUNCTION
-    pl = Json_Parse(Base64_Decode$(MID$(token, p1 + 1, p2 - p1 - 1)))
+    t = wnBearer$(token)
+    p1 = INSTR(t, "."): IF p1 = 0 THEN EXIT FUNCTION
+    p2 = INSTR(p1 + 1, t, "."): IF p2 = 0 THEN EXIT FUNCTION
+    pl = Json_Parse(Base64_Decode$(MID$(t, p1 + 1, p2 - p1 - 1)))
     IF pl = 0 THEN EXIT FUNCTION
     ' the claim of just that name first: names such as https://a.b/role have
     ' dots, which are steps in a path
@@ -223,6 +226,11 @@ END FUNCTION
 '-------------------------------------------------------------------------------
 ' The module's own
 '-------------------------------------------------------------------------------
+
+' token without the "Bearer " of an Authorization header, when it has that.
+FUNCTION wnBearer$ (token AS STRING)
+    IF LCASE$(LEFT$(token, 7)) = "bearer " THEN wnBearer$ = LTRIM$(MID$(token, 8)) ELSE wnBearer$ = token
+END FUNCTION
 
 ' Seconds since 1970-01-01 UTC.
 FUNCTION wnUnixTime&&

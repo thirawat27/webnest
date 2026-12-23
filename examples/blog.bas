@@ -89,16 +89,16 @@ DO WHILE WebOpen
     ' the API: a token for a name and password, then the token on each call
     IF Route("POST", "/api/login") THEN
         IF FormField("user") = "admin" AND PasswordCheck(FormField("password"), adminHash) THEN
-            ReplyJson "{" + JsonPair("token", JsonText(JwtMake("{" + JsonPair("sub", JsonText("admin")) + "}", apiKey, 3600))) + "}"
+            ReplyJson "{" + JsonField("token", JwtMake("{" + JsonField("sub", "admin") + "}", apiKey, 3600)) + "}"
         ELSE
             ReplyStatus 401
         END IF
     END IF
 
     IF Route("GET", "/api/me") THEN
-        t$ = MID$(RequestHeader("Authorization"), 8)
-        IF LEFT$(RequestHeader("Authorization"), 7) = "Bearer " AND JwtCheck(t$, apiKey) THEN
-            ReplyJson "{" + JsonPair("user", JsonText(JwtClaim(t$, "sub"))) + "," + JsonPair("posts", LTRIM$(STR$(count))) + "}"
+        t$ = RequestHeader("Authorization")
+        IF JwtCheck(t$, apiKey) THEN
+            ReplyJson "{" + JsonField("user", JwtClaim(t$, "sub")) + "," + JsonPair("posts", LTRIM$(STR$(count))) + "}"
         ELSE
             ReplyStatus 401
         END IF

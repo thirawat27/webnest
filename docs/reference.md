@@ -77,6 +77,7 @@ The first answer of a request is sent; later ones are ignored. After it the conn
 | | |
 |---|---|
 | `Reply text$, [contentType$]` | the default type is `text/plain; charset=utf-8` |
+| `ReplyPage title$, body$, [css$]` | a whole page around `body$` (HTML): the title (text), UTF-8, a width that suits phones and plain letters; `css$` is added to that |
 | `ReplyHtml html$` | `text/html; charset=utf-8` |
 | `ReplyJson json$` | `application/json; charset=utf-8` |
 | `ReplyFile file$` | the file, its type from `MimeType`; `404` when it is not there, `503` when it cannot be read now (another program has it locked) |
@@ -94,7 +95,8 @@ The first answer of a request is sent; later ones are ignored. After it the conn
 |---|---|
 | `HtmlText(text$)` | `& < > " '` as entities |
 | `JsonText(text$)` | a JSON string with its quotes |
-| `JsonPair(name$, value$)` | `"name":value`; `value$` is JSON already |
+| `JsonField(name$, text$)` | `"name":"text"`: a field of text |
+| `JsonPair(name$, value$)` | `"name":value`; `value$` is JSON already: a number, `true`, an object |
 | `UrlEncode(text$)` | everything but letters, digits and `- _ . ~` as `%XX` |
 | `UrlDecode(text$, [plusIsSpace])` | `%XX` as bytes; `+` as a space unless `plusIsSpace` is 0 |
 | `MimeType(file$)` | the content type of a file by its extension |
@@ -135,7 +137,7 @@ a block left open ends at the end of the template. Lists cannot hold lists: in a
 
 | | |
 |---|---|
-| `MarkdownHtml(text$, [rawHtml])` | the HTML of Markdown text. HTML in the text is shown as text unless `rawHtml` is -1 |
+| `MarkdownHtml(text$, [rawHtml])` | the HTML of Markdown text. HTML in the text is shown as text unless `rawHtml` is -1. Lists and quotes nest 100 levels deep; deeper ones are shown as text |
 
 What is understood, as in CommonMark with GitHub's tables and strikethrough:
 
@@ -174,7 +176,7 @@ footnotes, task lists and bare URLs.
 | `RandomToken([bytes])` | `bytes` random bytes (32 unless given) as URL-safe Base64: 43 letters, digits, `-` and `_` |
 | `Uuid` | a random UUID, version 4: `1b4e28ba-2fa1-4d2c-883f-0016d3cca427` |
 | `JwtMake(claims$, secret$, [seconds])` | a JSON Web Token: header `{"alg":"HS256","typ":"JWT"}`, `claims$` (a JSON object; `""` is `{}`), HMAC-SHA256 signature. With `seconds`, `"iat"` (now) and `"exp"` (now + `seconds`) are added; below 0 the token has expired already, 0 (the default) adds neither |
-| `JwtCheck(token$, secret$)` | -1 when the token was signed with `secret$`, its `alg` is `HS256`, its claims are an object, `exp` (when there) is after now and `nbf` (when there) not after now |
+| `JwtCheck(token$, secret$)` | -1 when the token was signed with `secret$`, its `alg` is `HS256`, its claims are an object, `exp` (when there) is after now and `nbf` (when there) not after now. `token$` here and in `JwtClaim` may be the whole `Authorization` header, `Bearer <token>`: `JwtCheck(RequestHeader("Authorization"), secret$)` |
 | `JwtClaim(token$, name$)` | a claim as text (a string without its quotes, a number as written); it does not check the token. `name$` is a claim by its whole name (`https://a.b/role`), or else a path (`user.id`) |
 | `WebSocketAccept(key$)` | the `Sec-WebSocket-Accept` of a `Sec-WebSocket-Key` |
 
@@ -218,9 +220,9 @@ The session cookie is `HttpOnly` and
 | `SocketBinary` | -1 when the message was binary |
 | `SocketPath([id])` | the path of the event's socket, or of socket `id` (`""` when it is not open) |
 | `SocketCloseCode` | how the socket of `SocketClosed` ended: the code of the close frame, 1005 without one, 1006 cut off, or the code webnest closed it with |
-| `SocketSend id, text$` | a text message to socket `id`; nothing when it is not open |
+| `SocketSend id, text$` | a text message to socket `id`; nothing when it is not open. Bytes that are not UTF-8, such as half a Thai letter that `LEFT$` left, go as U+FFFD |
 | `SocketSendBinary id, bytes$` | a binary message |
-| `SocketBroadcast text$, [pattern$]` | a text message to every open socket, or to those on paths like `pattern$` |
+| `SocketBroadcast text$, [pattern$]` | a text message, as `SocketSend` sends it, to every open socket, or to those on paths like `pattern$` |
 | `SocketClose id, [code], [reason$]` | sends a close frame (1000 unless given); `SocketClosed` comes when the other side answers, or after 2 seconds |
 | `SocketCount([pattern$])` | how many sockets are open |
 | `SocketMaxMessage bytes` | a larger message closes its socket with 1009 (default 1048576) |

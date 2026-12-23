@@ -31,7 +31,10 @@ open after stop: 0
   404 Not Found
 #11 HTTP/1.1 200 OK
   Content-Type: text/css; charset=utf-8
-#12 HTTP/1.1 200 OK
+#12 HTTP/1.1 301 Moved Permanently
+  Content-Type: text/plain; charset=utf-8
+  Location: /sub/?x=1&y=%0d%0aA
+#13 HTTP/1.1 200 OK
   Content-Type: text/plain; charset=utf-8
   a route
-served: 12 
+served: 13 

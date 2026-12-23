@@ -33,14 +33,14 @@ DO WHILE WebOpen
             IF done(i) THEN page$ = page$ + " (done)"
             page$ = page$ + "</li>"
         NEXT
-        ReplyHtml page$ + "</ul>"
+        ReplyPage "To do", page$ + "</ul>"
     END IF
 LOOP
 
 FUNCTION TodoJson$ (i AS LONG)
     DIM d AS STRING
     d = "false": IF done(i) THEN d = "true"
-    TodoJson$ = "{" + JsonPair("id", _TOSTR$(i)) + "," + JsonPair("text", JsonText(todo(i))) + "," + JsonPair("done", d) + "}"
+    TodoJson$ = "{" + JsonPair("id", _TOSTR$(i)) + "," + JsonField("text", todo(i)) + "," + JsonPair("done", d) + "}"
 END FUNCTION
 
 FUNCTION TodoList$

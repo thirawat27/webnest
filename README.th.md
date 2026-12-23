@@ -82,7 +82,8 @@ method ได้แก่ `GET`, `POST`, `PUT`, `PATCH`, `DELETE` หรือ `
 
 ```basic
 Reply "ข้อความธรรมดา"                       ' 200, text/plain
-ReplyHtml "<h1>หน้าเว็บ</h1>"               ' text/html
+ReplyPage "ร้านค้า", "<h1>หน้าเว็บ</h1>"    ' ทั้งหน้า: ชื่อหน้า UTF-8 พอดีกับจอมือถือ
+ReplyHtml "<h1>หน้าเว็บ</h1>"               ' ส่งเท่าที่เขียน เป็น text/html
 ReplyJson "{" + JsonPair("ok", "true") + "}"
 ReplyFile "report.pdf"                    ' ชนิดไฟล์ดูจากนามสกุล
 ReplyStatus 404                           ' หรือ ReplyStatus 403, "สมาชิกเท่านั้น"
@@ -108,7 +109,8 @@ WebFiles "/static", "assets"      ' assets/logo.png คือ /static/logo.png
 ## ตัวช่วยจัดการข้อความ
 
 `HtmlText(s$)` ทำให้ข้อความปลอดภัยเมื่อใส่ใน HTML ส่วน `JsonText(s$)` สร้างสตริง JSON และ
-`JsonPair(name$, value$)` สร้าง `"name": value` หนึ่งคู่ของออบเจกต์ นอกจากนี้มี `UrlEncode`, `UrlDecode`,
+`JsonField(name$, text$)` สร้าง `"name": "text"` หนึ่งคู่ของออบเจกต์ ถ้าค่าเป็นตัวเลข `true` หรือ JSON อื่น
+ใช้ `JsonPair(name$, value$)` นอกจากนี้มี `UrlEncode`, `UrlDecode`,
 `MimeType(file$)` และ `StatusText(404)` ถ้าจะอ่าน JSON ใช้โมดูล `json` ของ QBNex: `'$IMPORT:'json'`
 
 ## หน้าเว็บจากเทมเพลต

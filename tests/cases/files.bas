@@ -24,6 +24,7 @@ AskGet "/sub/..%5c..%5csecret.txt"
 AskGet "/missing.png"
 AskBody "POST", "/style.css", "", ""
 Ask "HEAD /style.css HTTP/1.1" + CHR$(13) + CHR$(10) + CHR$(13) + CHR$(10)
+AskGet "/sub?x=1&y=%0d%0aA"
 AskGet "/api"
 DO WHILE WebOpen
     IF Route("GET", "/api") THEN Reply "a route"

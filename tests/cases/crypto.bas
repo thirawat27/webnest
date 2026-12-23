@@ -88,6 +88,11 @@ in$ = "eyJ0eXAiOiJKV1QiLA0KICJhbGciOiJIUzI1NiJ9.eyJpc3MiOiJqb2UiLA0KICJleHAiOjEz
 PRINT Base64_Encode(Hex_Decode(HmacSha256(key$, in$)), -1)
 rfc$ = in$ + ".dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
 PRINT "RFC 7515:"; JwtCheck(rfc$, key$); " "; JwtClaim(rfc$, "iss"); " "; JwtClaim(rfc$, "exp")
+' the whole Authorization header: the word in any case, one space or more
+PRINT "header:"; JwtCheck("Bearer " + t$, "secret"); JwtCheck("bEARER   " + t$, "secret"); " "; JwtClaim("Bearer " + t$, "sub"); " "; JwtClaim("bearer  " + t$, "admin")
+PRINT "wrong key, expired, forged, none:"; JwtCheck("Bearer " + t$, "Secret"); JwtCheck("Bearer " + past$, "k"); JwtCheck("Bearer " + forged$, "secret"); JwtCheck("Bearer " + none$, "secret")
+PRINT "other headers:"; JwtCheck("Basic " + t$, "secret"); JwtCheck("Bearer", "secret"); JwtCheck("Bearer ", "secret"); JwtCheck("Bearer  x", "secret"); JwtCheck("", "secret"); JwtCheck("Bearer" + t$, "secret"); JwtCheck("Bearer Bearer " + t$, "secret"); JwtCheck(" Bearer " + t$, "secret")
+PRINT "no claims: ["; JwtClaim("Bearer", "sub"); JwtClaim("Bearer  x", "sub"); "]"
 SYSTEM
 
 FUNCTION Parts& (s AS STRING, sep AS STRING)

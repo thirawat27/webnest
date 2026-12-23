@@ -52,7 +52,7 @@ DIM SHARED wngRefused(1 TO 64) AS LONG, wngLast(1 TO 64) AS DOUBLE
 
 ' the turn: when it began (TIMER), the connection taken last, -1 when the
 ' sockets come before the requests
-DIM SHARED wngNow AS DOUBLE, wngConnNext AS LONG, wngSockFirst AS LONG
+DIM SHARED wngBusyAt AS DOUBLE, wngNow AS DOUBLE, wngConnNext AS LONG, wngSockFirst AS LONG
 
 ' the request being answered
 DIM SHARED wngCur AS LONG, wngHandle AS LONG, wngReplied AS LONG
@@ -75,6 +75,7 @@ DIM SHARED wngSkState(1 TO 256) AS LONG, wngSkConn(1 TO 256) AS LONG, wngSkId(1 
 DIM SHARED wngSkPath(1 TO 256) AS STRING, wngSkBuf(1 TO 256) AS STRING, wngSkFrag(1 TO 256) AS STRING
 DIM SHARED wngSkFragOp(1 TO 256) AS LONG, wngSkSince(1 TO 256) AS DOUBLE, wngSkCode(1 TO 256) AS LONG
 DIM SHARED wngSkPos(1 TO 256) AS LONG, wngSkMore(1 TO 256) AS LONG
+DIM SHARED wngSkPart(1 TO 256) AS STRING, wngSkAt(1 TO 256) AS LONG
 DIM SHARED wngSkLast(1 TO 256) AS DOUBLE, wngSkRead(1 TO 256) AS DOUBLE
 DIM SHARED wngSkLastId AS LONG, wngSkNext AS LONG, wngSkMax AS LONG
 
@@ -116,10 +117,14 @@ END SUB
 ' was called (after the request being answered). The loop of a server:
 '   DO WHILE WebOpen ... LOOP
 FUNCTION WebOpen%
+    DIM d AS DOUBLE
     DO
         IF WebPoll THEN WebOpen% = -1: EXIT FUNCTION
         IF NOT wngOpen THEN WebOpen% = 0: EXIT FUNCTION
-        _DELAY 0.002
+        ' the next request often comes at once: no sleep, which takes 2 ms or
+        ' more, just after an answer. A clock that went back means sleep too
+        d = TIMER(.001) - wngBusyAt
+        IF d < 0 OR d > .002 THEN _DELAY 0.002
     LOOP
 END FUNCTION
 
@@ -318,9 +323,19 @@ SUB ReplyHtml (html AS STRING)
     wnSend "text/html; charset=utf-8", html
 END SUB
 
+' Answers with a whole web page around body, which is HTML: the title (text), the
+' character set, a width that suits phones, and plain letters. css is added to that:
+'   ReplyPage "Shop", "<h1>Hello</h1>", "h1{color:green}"
+SUB ReplyPage (title AS STRING, body AS STRING, OPTIONAL css AS STRING = "")
+    DIM s AS STRING
+    s = "<!DOCTYPE html>" + CHR$(10) + "<html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'>"
+    s = s + "<title>" + HtmlText$(title) + "</title><style>body{font-family:system-ui,sans-serif;line-height:1.5;overflow-wrap:anywhere;max-width:42rem;margin:2rem auto;padding:0 1rem}"
+    ReplyHtml s + css + "</style></head>" + CHR$(10) + "<body>" + body + "</body></html>" + CHR$(10)
+END SUB
+
 ' Answers with JSON text (application/json):
-'   ReplyJson "{" + JsonPair("ok", "true") + "}"        gives {"ok":true}
-' JsonText and JsonPair help to build it.
+'   ReplyJson "{" + JsonField("name", n$) + "," + JsonPair("ok", "true") + "}"
+' gives {"name":"Ann","ok":true}. JsonField is for text, JsonPair for the rest.
 SUB ReplyJson (json AS STRING)
     wnSend "application/json; charset=utf-8", json
 END SUB
@@ -563,12 +578,13 @@ FUNCTION SocketCloseCode&
     SocketCloseCode& = wngEvCode
 END FUNCTION
 
-' Sends text to socket id (nothing when it is not open).
+' Sends text to socket id (nothing when it is not open). Bytes that are not
+' UTF-8 go as U+FFFD: a browser would cut the connection.
 SUB SocketSend (id AS LONG, text AS STRING)
     DIM i AS LONG
     i = wnSockSlot(id)
     IF i THEN
-        IF wngSkState(i) = 1 THEN wnSockFrame i, 1, text
+        IF wngSkState(i) = 1 THEN wnSockFrame i, 1, wnUtf8$(text)
     END IF
 END SUB
 
@@ -581,15 +597,17 @@ SUB SocketSendBinary (id AS LONG, bytes AS STRING)
     END IF
 END SUB
 
-' Sends text to every open socket (on a path like pattern; all when "").
+' Sends text to every open socket (on a path like pattern; all when ""), as
+' SocketSend does.
 SUB SocketBroadcast (text AS STRING, OPTIONAL pattern AS STRING = "")
-    DIM i AS LONG
+    DIM i AS LONG, t AS STRING
+    t = wnUtf8$(text)
     FOR i = 1 TO wngMaxSockets
         IF wngSkState(i) = 1 THEN
             IF pattern = "" THEN
-                wnSockFrame i, 1, text
+                wnSockFrame i, 1, t
             ELSEIF wnLike(pattern, wngSkPath(i)) THEN
-                wnSockFrame i, 1, text
+                wnSockFrame i, 1, t
             END IF
         END IF
     NEXT
@@ -667,8 +685,13 @@ FUNCTION JsonText$ (text AS STRING)
     JsonText$ = r + CHR$(34)
 END FUNCTION
 
-' "name": value for a JSON object; value is JSON already (JsonText, a
-' number, true): "{" + JsonPair("name", JsonText(n$)) + "}".
+' "name": "text" for a JSON object: "{" + JsonField("name", n$) + "}".
+FUNCTION JsonField$ (name AS STRING, text AS STRING)
+    JsonField$ = JsonText$(name) + ":" + JsonText$(text)
+END FUNCTION
+
+' "name": value for a JSON object; value is JSON already (a number, true, an
+' object): "{" + JsonPair("age", "30") + "}". For text there is JsonField.
 FUNCTION JsonPair$ (name AS STRING, value AS STRING)
     JsonPair$ = JsonText$(name) + ":" + value
 END FUNCTION
@@ -965,7 +988,7 @@ FUNCTION wnSince# (t AS DOUBLE)
     DIM d AS DOUBLE
     d = wngNow - t
     IF d < -43200 THEN d = d + 86400
-    IF d < 0 THEN d = 0
+    IF d < 0 THEN t = wngNow: d = 0 ' the clock went back: count from now
     wnSince# = d
 END FUNCTION
 
@@ -1048,12 +1071,12 @@ SUB wnFinish
                 file = wngFilesDir + rel
                 IF _DIREXISTS(file) THEN
                     IF RIGHT$(LEFT$(wngTarget, INSTR(wngTarget + "?", "?") - 1), 1) <> "/" THEN
-                        ' one / at the start: //name/ is another host
+                        ' one / at the start: //name/ is another host. The query stays
                         file = wngPath
                         DO WHILE LEFT$(file, 2) = "//"
                             file = MID$(file, 2)
                         LOOP
-                        Redirect file + "/", 301
+                        Redirect file + "/" + MID$(wngTarget, INSTR(wngTarget + "?", "?")), 301
                     ELSE
                         file = file + "/index.html"
                     END IF
@@ -1089,7 +1112,7 @@ SUB wnSend (contentType AS STRING, content AS STRING)
     IF wngMethod <> "HEAD" AND NOT noBody THEN out = out + content
     PUT #wngHandle, , out
     wngReplied = -1
-    wngServed = wngServed + 1
+    wngServed = wngServed + 1: wngBusyAt = TIMER(.001)
     IF NOT wngQuiet THEN PRINT wnShown$(wngMethod + " " + wngTarget) + " " + LTRIM$(STR$(wngStatus))
     wnDrop wngCur
 END SUB
@@ -1387,7 +1410,7 @@ SUB wnUpgrade (i AS LONG)
     wngSkLastId = wngSkLastId + 1
     wngSkState(slot) = 1: wngSkConn(slot) = wngConn(i): wngSkId(slot) = wngSkLastId
     wngSkPath(slot) = wngPath: wngSkBuf(slot) = rest: wngSkFrag(slot) = "": wngSkFragOp(slot) = 0
-    wngSkCode(slot) = 0: wngSkPos(slot) = 1: wngSkMore(slot) = 0
+    wngSkCode(slot) = 0: wngSkPos(slot) = 1: wngSkMore(slot) = 0: wngSkPart(slot) = "": wngSkAt(slot) = 0
     wngSkLast(slot) = wngNow: wngSkRead(slot) = wngNow
     wngConn(i) = 0: wngBuf(i) = "": wngNeed(i) = 0
     wngCur = 0: wngReplied = -1
@@ -1413,30 +1436,38 @@ FUNCTION wnSockPoll% (i AS LONG)
         GET #wngSkConn(i), , a
         IF LEN(a) THEN
             wngSkLast(i) = wngNow
-            ' only here, when no whole frame is left: cutting the bytes after
-            ' every frame would copy the rest each time
-            IF wngSkPos(i) > 1 THEN wngSkBuf(i) = MID$(wngSkBuf(i), wngSkPos(i)): wngSkPos(i) = 1
             wngSkBuf(i) = wngSkBuf(i) + a
         END IF
     END IF
     wngSkMore(i) = 0
-    buf = wngSkBuf(i) ' once: ASC and MID$ of an array element copy all of it
+    ' ASC and MID$ of an array element copy all of it: once a turn, and only
+    ' the piece the frames are read from (wnSockMore gives the next)
+    buf = wngSkPart(i)
     DO
         ' the rest in the next turn, so one socket cannot hold up the others
         IF frames = 256 THEN wngSkMore(i) = -1: EXIT DO
         frames = frames + 1
         ' one frame: 2 bytes, the length, the mask, the payload
         s = wngSkPos(i) - 1: have = LEN(buf) - s
-        IF have < 2 THEN EXIT DO
+        IF have < 2 THEN
+            IF wnSockMore(i, buf, 2) THEN _CONTINUE
+            EXIT DO
+        END IF
         b0 = ASC(buf, s + 1): b1 = ASC(buf, s + 2)
         fin = (b0 AND 128) <> 0: op = b0 AND 15
         IF (b0 AND 112) <> 0 OR (b1 AND 128) = 0 THEN wnSockFail i, 1002, "protocol error": EXIT DO
         n = b1 AND 127: hl = 2
         IF n = 126 THEN
-            IF have < 4 THEN EXIT DO
+            IF have < 4 THEN
+                IF wnSockMore(i, buf, 4) THEN _CONTINUE
+                EXIT DO
+            END IF
             n = ASC(buf, s + 3) * 256& + ASC(buf, s + 4): hl = 4
         ELSEIF n = 127 THEN
-            IF have < 10 THEN EXIT DO
+            IF have < 10 THEN
+                IF wnSockMore(i, buf, 10) THEN _CONTINUE
+                EXIT DO
+            END IF
             n = 0
             FOR k = 3 TO 10
                 n = n * 256 + ASC(buf, s + k)
@@ -1445,7 +1476,10 @@ FUNCTION wnSockPoll% (i AS LONG)
         END IF
         IF op >= 8 AND (NOT fin OR n > 125) THEN wnSockFail i, 1002, "protocol error": EXIT DO
         IF op < 8 AND n + LEN(wngSkFrag(i)) > wngSkMax THEN wnSockFail i, 1009, "message too large": EXIT DO
-        IF have < hl + 4 + n THEN EXIT DO
+        IF have < hl + 4 + n THEN
+            IF wnSockMore(i, buf, hl + 4 + n) THEN _CONTINUE
+            EXIT DO
+        END IF
         mask = MID$(buf, s + hl + 1, 4)
         pay = wnUnmask$(MID$(buf, s + hl + 5, n), mask)
         wngSkPos(i) = s + hl + 5 + n
@@ -1508,6 +1542,20 @@ FUNCTION wnSockPoll% (i AS LONG)
     END IF
 END FUNCTION
 
+' Moves the next bytes of socket i into buf, the piece its frames are read
+' from: a frame of need bytes and some 64 KB after it. 0 when none are left.
+FUNCTION wnSockMore% (i AS LONG, buf AS STRING, need AS DOUBLE)
+    DIM n AS DOUBLE
+    wnSockMore% = 0
+    n = LEN(wngSkBuf(i)) - wngSkAt(i)
+    IF n = 0 THEN EXIT FUNCTION
+    IF n > need + 65536 THEN n = need + 65536
+    buf = MID$(buf, wngSkPos(i)) + MID$(wngSkBuf(i), wngSkAt(i) + 1, n)
+    wngSkPart(i) = buf: wngSkPos(i) = 1: wngSkAt(i) = wngSkAt(i) + n
+    IF wngSkAt(i) = LEN(wngSkBuf(i)) THEN wngSkBuf(i) = "": wngSkAt(i) = 0
+    wnSockMore% = -1
+END FUNCTION
+
 ' Makes the event of socket i the current one.
 SUB wnSockEvent (i AS LONG, kind AS LONG, text AS STRING, isBin AS LONG)
     wngEvKind = kind: wngEvId = wngSkId(i): wngEvPath = wngSkPath(i)
@@ -1530,6 +1578,7 @@ END SUB
 SUB wnSockDrop (i AS LONG)
     IF wngSkConn(i) THEN CLOSE wngSkConn(i)
     wngSkConn(i) = 0: wngSkBuf(i) = "": wngSkFrag(i) = "": wngSkPos(i) = 1: wngSkMore(i) = 0
+    wngSkPart(i) = "": wngSkAt(i) = 0
 END SUB
 
 ' Sends one frame (not masked, as from a server) to socket i.
@@ -1587,6 +1636,37 @@ FUNCTION wnUnmask$ (masked AS STRING, mask AS STRING)
         r = r + CHR$(ASC(masked, j) XOR ASC(mask, ((j - 1) MOD 4) + 1))
     NEXT
     wnUnmask$ = r
+END FUNCTION
+
+' s with U+FFFD for every part that is not UTF-8 (as browsers do it).
+FUNCTION wnUtf8$ (s AS STRING)
+    DIM r AS STRING, i AS LONG, k AS LONG, n AS LONG, c AS LONG, lo AS LONG, hi AS LONG
+    IF wnUtf8Ok(s) THEN wnUtf8$ = s: EXIT FUNCTION
+    i = 1
+    DO WHILE i <= LEN(s)
+        ' n bytes more, the first of them from lo to hi
+        c = ASC(s, i): lo = 128: hi = 191
+        SELECT CASE c
+            CASE 0 TO 127: n = 0
+            CASE 194 TO 223: n = 1
+            CASE 224: n = 2: lo = 160
+            CASE 237: n = 2: hi = 159
+            CASE 225 TO 239: n = 2
+            CASE 240: n = 3: lo = 144
+            CASE 241 TO 243: n = 3
+            CASE 244: n = 3: hi = 143
+            CASE ELSE: n = -1
+        END SELECT
+        k = 1
+        DO WHILE k <= n AND i + k <= LEN(s)
+            c = ASC(s, i + k)
+            IF c < lo OR c > hi THEN EXIT DO
+            lo = 128: hi = 191: k = k + 1
+        LOOP
+        IF n >= 0 AND k > n THEN r = r + MID$(s, i, k) ELSE r = r + CHR$(239) + CHR$(191) + CHR$(189)
+        i = i + k
+    LOOP
+    wnUtf8$ = r
 END FUNCTION
 
 ' -1 when s is valid UTF-8.
