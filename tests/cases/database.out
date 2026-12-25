@@ -1,0 +1,18 @@
+#1 HTTP/1.1 201 Created
+  {"id":1}
+#2 HTTP/1.1 201 Created
+  {"id":2}
+#3 HTTP/1.1 422 Unprocessable Content
+  {"name":"is required","price":"must be a number"}
+#4 HTTP/1.1 422 Unprocessable Content
+  {"name":"is required","price":"is required"}
+#5 HTTP/1.1 200 OK
+  ชาเย็น
+#6 HTTP/1.1 200 OK
+  O'Brien'); DROP TABLE product;--
+#7 HTTP/1.1 404 Not Found
+  404 Not Found
+#8 HTTP/1.1 200 OK
+  1
+#9 HTTP/1.1 200 OK
+  2

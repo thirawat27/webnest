@@ -3,6 +3,7 @@
 ทำเว็บเซิร์ฟเวอร์ JSON API และ WebSocket ด้วยคำสั่ง BASIC ธรรมดาของ [QBNex](https://github.com/thirawat27/QBNex)
 มีเส้นทาง (route) พารามิเตอร์ query string ฟอร์ม คุกกี้ การเปลี่ยนเส้นทาง การเสิร์ฟไฟล์จากโฟลเดอร์
 หน้าเว็บจากเทมเพลต Markdown ระบบล็อกอินพร้อมเซสชันและการแฮชรหัสผ่าน โทเค็น CSRF, JSON Web Token และ WebSocket
+รับไฟล์อัปโหลด ตรวจฟอร์ม ส่งเหตุการณ์สดไปที่หน้าเว็บ แคช จำกัดจำนวนคำขอ และทำงานตามเวลา
 เขียนด้วยภาษา QBNex ล้วน ไม่มีไลบรารีภายนอก ใช้ได้เหมือนกันบน Windows, Linux และ macOS
 
 [English](README.md)
@@ -36,7 +37,7 @@ qbit install ./webnest        # หรือจากสำเนาของ re
 
 <table align="center">
   <tr>
-    <td width="50%" align="center"><a href="docs/images/post.png"><img src="docs/images/post.png" width="100%" alt="A post of the blog"></a><br><b><a href="examples/blog.bas">blog</a></b><br>Markdown เทมเพลต และภาษาไทย</td>
+    <td width="50%" align="center"><a href="docs/images/post.png"><img src="docs/images/post.png" width="100%" alt="A post of the blog"></a><br><b><a href="examples/blog.bas">blog</a></b><br>Markdown และเทมเพลต</td>
     <td width="50%" align="center"><a href="docs/images/new.png"><img src="docs/images/new.png" width="100%" alt="Writing a post after the login"></a><br><b><a href="examples/blog.bas">blog: เขียนโพสต์</a></b><br>ล็อกอิน เซสชัน และโทเค็น CSRF</td>
   </tr>
   <tr>
@@ -49,9 +50,10 @@ qbit install ./webnest        # หรือจากสำเนาของ re
 | | |
 |---|---|
 | [hello](examples/hello.bas) | เซิร์ฟเวอร์ที่เล็กที่สุด มีหน้าเว็บกับ route ที่รับพารามิเตอร์ |
-| [todo](examples/todo.bas) | JSON API (GET, POST) หน้าเว็บที่สร้างจากข้อมูล และไฟล์ในโฟลเดอร์ [public](examples/public) |
+| [todo](examples/todo.bas) | JSON API (GET, POST) ที่เก็บข้อมูลในฐานข้อมูล หน้าเว็บที่สร้างจากข้อมูล และไฟล์ในโฟลเดอร์ [public](examples/public) ต้องติดตั้ง `qbit install tuplewood` ด้วย |
 | [guestbook](examples/guestbook.bas) | ฟอร์มที่ส่งด้วย POST เปลี่ยนเส้นทางหลังส่ง และจำชื่อด้วยคุกกี้ |
-| [blog](examples/blog.bas) | บล็อกที่เขียนโพสต์ด้วย Markdown หน้าเว็บจากเทมเพลตในโฟลเดอร์ [views](examples/views) ล็อกอินด้วยเซสชันและโทเค็น CSRF และ API ที่ใช้ JSON Web Token |
+| [blog](examples/blog.bas) | บล็อกที่เขียนโพสต์ด้วย Markdown หน้าเว็บจากเทมเพลตในโฟลเดอร์ [views](examples/views) ล็อกอินด้วยเซสชันและโทเค็น CSRF และ API ที่ใช้ JSON Web Token ต้องติดตั้ง `qbit install tuplewood` ด้วย |
+| [shelf](examples/shelf.bas) | ชั้นวางไฟล์ ส่งไฟล์จากมือถือหรือคอมพิวเตอร์แล้วไปหยิบที่อีกเครื่อง มีการอัปโหลด การตรวจฟอร์ม เหตุการณ์ที่ทำให้ไฟล์ใหม่ขึ้นทันที การจำกัดคำขอ และงานเก็บกวาดตามเวลา ต้องติดตั้ง `qbit install clockwork tuplewood` ด้วย |
 | [chat](examples/chat.bas) | ห้องแชตในเบราว์เซอร์ผ่าน WebSocket |
 
 ```sh
@@ -82,13 +84,46 @@ method ได้แก่ `GET`, `POST`, `PUT`, `PATCH`, `DELETE` หรือ `
 | `Param("id")` | ค่าที่ `:id` (หรือ `*`) ของ route รับมา ถอดรหัสแล้ว |
 | `QueryField("q", [ค่าถ้าไม่มี$])` | `/search?q=แมว` ได้ `"แมว"` |
 | `FormField("name", [ค่าถ้าไม่มี$])` | ช่องของฟอร์มที่ส่งด้วย POST |
+| `NumberOf(text$, [ค่าถ้าไม่ใช่ตัวเลข], [ต่ำสุด], [สูงสุด])` | แปลงข้อความเป็นตัวเลขโดยไม่มีวันเกิดข้อผิดพลาด |
 | `RequestBody` | เนื้อหาตามที่ส่งมา: JSON ข้อความ หรือไบต์ |
 | `RequestHeader("User-Agent")` | header ตัวพิมพ์เล็กใหญ่แบบไหนก็ได้ |
 | `Cookie("theme")` | คุกกี้ที่เบราว์เซอร์ส่งมา |
 | `RequestMethod`, `RequestPath`, `QueryString`, `ClientAddress` | ข้อมูลอื่นของคำขอ |
 
 ใครจะส่งอะไรมาในคำขอก็ได้ จึงควรตรวจข้อความก่อนใช้ `VAL` เพราะ `&H` ที่ตามด้วยเลขฐานสิบหก 17 หลัก
-ทำให้เกิดข้อผิดพลาด Overflow และโปรแกรมจะหยุดทำงาน
+ทำให้เกิดข้อผิดพลาด Overflow และโปรแกรมจะหยุดทำงาน ใช้ `NumberOf` แทนได้เลยโดยไม่ต้องตรวจเอง
+
+`RouteGroup("/api")` รวม route ที่อยู่ใต้ path เดียวกัน ถ้าทำ API ให้โปรแกรมอื่นเรียก ใช้โมดูล `webnest_api`:
+`RequestJson("user.name")` อ่านค่าหนึ่งใน JSON ที่ส่งมา `BasicLogin` กับ `BearerToken` อ่านการล็อกอินแบบ HTTP
+และ `RequestLanguage("en, th")` บอกว่าผู้เยี่ยมชมอยากอ่านภาษาไหน
+
+## ฟอร์มและไฟล์
+
+```basic
+'$IMPORT:'webnest_forms'
+Web 8080
+DO WHILE WebOpen
+    IF Route("POST", "/photos") THEN GetPhoto
+LOOP
+
+SUB GetPhoto
+    CheckForm "email", "required|email"
+    CheckForm "note", "max:200"
+    IF NOT CheckOk THEN
+        ReplyStatus 422, CheckError()
+    ELSEIF UploadSave("photo", "photos/") THEN
+        FlashAdd "ขอบคุณครับ": Redirect "/"
+    END IF
+END SUB
+```
+
+`webnest_forms` นำเข้า `webnest` มาให้ด้วย เช่นเดียวกับ `webnest_api` และ `webnest_live`
+
+ฟอร์มที่มี `enctype="multipart/form-data"` ส่งไฟล์มาได้ ดูข้อมูลของไฟล์ด้วย `UploadCount`, `UploadName`,
+`UploadType`, `UploadSize` และ `UploadData` ชื่อไฟล์ถูกทำให้ปลอดภัยแล้ว จึงไม่มีใครเขียนไฟล์ออกนอกโฟลเดอร์ได้
+กฎที่ใช้ตรวจมี `required`, `min`, `max`, `number`, `integer`, `atleast`, `atmost`, `email`, `url`, `date`,
+`in` และ `same` ถ้าอยากได้ข้อความแจ้งเป็นภาษาไทยให้ใช้ `CheckLanguage "th"` ส่วน `FlashAdd` ฝากข้อความไว้แสดงในหน้าถัดไป
+(`FlashNext`, `TemplateFlash`) และ `Pager` กับ `PagerLinks` แบ่งรายการยาวๆ ออกเป็นหน้า
 
 ## คำตอบ
 
@@ -108,6 +143,49 @@ SetCookie "theme", "dark", 3600           ' หน่วยวินาที �
 
 ข้อความส่งเป็น UTF-8 ภาษาไทยและภาษาอื่นจึงใช้ได้ตามที่เขียน
 
+## หน้าเว็บที่อัปเดตเอง
+
+```basic
+'$IMPORT:'webnest_live'
+WebTimer "clock", 1
+Web 8080
+DO WHILE WebOpen
+    IF Route("GET", "/time") THEN ReplyEvents           ' new EventSource("/time") ในหน้าเว็บ
+    IF TimerDue("clock") THEN EventBroadcast TIME$
+LOOP
+```
+
+`ReplyEvents` เปิดคำตอบค้างไว้เพื่อส่งเหตุการณ์ ส่วน `ReplyStream` ใช้ส่งข้อความยาวทีละท่อน (`StreamSend`, `StreamEnd`)
+`WebTimer` ทำให้ลูปได้ทำงานหนึ่งรอบทุกกี่วินาทีตามที่ตั้ง ถ้าต้องการแบบ "ทุกคืนตีสอง" ให้ใช้โมดูล `webnest_jobs`
+ซึ่งนำกฎเวลาของ [clockwork](https://github.com/thirawat27/clockwork) มาใช้ในลูปเดียวกัน
+
+```basic
+'$IMPORT:'webnest_jobs'
+WebJob "backup", "daily 02:00"
+Web 8080
+DO WHILE WebOpen
+    IF WebJobDue("backup") THEN MakeBackup
+    IF Route("GET", "/") THEN Reply NextRun("backup")
+LOOP
+```
+
+## เมื่อเปิดให้คนอื่นใช้
+
+```basic
+WebSecure                          ' header ที่สั่งเบราว์เซอร์: ห้ามฝังหน้าในเว็บอื่น ห้ามเดาชนิดไฟล์
+WebGzip                            ' บีบอัดข้อความก่อนส่ง
+WebLimit 100, 60                   ' เครื่องละ 100 คำขอต่อนาที เกินแล้วได้ 429
+WebCors "https://app.example.com"  ' ให้สคริปต์ของเว็บนั้นเรียก API นี้ได้
+WebHealth: WebMetrics              ' /health และ /metrics สำหรับ Prometheus
+WebLog "access.log"                ' บันทึกคำขอละหนึ่งบรรทัด
+WebErrorPage 404, "views/404.html" ' หน้าของคุณเอง ใส่ {{status}} กับ {{message}} ได้
+```
+
+ไฟล์ถูกส่งพร้อม `ETag` ถ้าไม่มีอะไรเปลี่ยนจะตอบ `304` และขอเฉพาะบางช่วงได้ (`Range`) จึงเลื่อนดูวิดีโอได้
+ถ้าเป็นไฟล์ใหญ่จะอ่านจากดิสก์เฉพาะช่วงที่ขอ
+หน้าเว็บทำแบบเดียวกันได้ด้วย `NotModified(version$)` ส่วน `WebShutdown` ปิดเซิร์ฟเวอร์หลังส่งคำตอบที่ค้างอยู่ครบแล้ว
+ถ้าอยู่หลัง proxy ให้ใช้ `WebProxy` เพื่อให้ `ClientAddress` เป็นที่อยู่จริงของผู้ใช้
+
 ## เสิร์ฟไฟล์จากโฟลเดอร์
 
 ```basic
@@ -122,8 +200,9 @@ WebFiles "/static", "assets"      ' assets/logo.png คือ /static/logo.png
 
 `HtmlText(s$)` ทำให้ข้อความปลอดภัยเมื่อใส่ใน HTML ส่วน `JsonText(s$)` สร้างสตริง JSON และ
 `JsonField(name$, text$)` สร้าง `"name": "text"` หนึ่งคู่ของออบเจกต์ ถ้าค่าเป็นตัวเลข `true` หรือ JSON อื่น
-ใช้ `JsonPair(name$, value$)` นอกจากนี้มี `UrlEncode`, `UrlDecode`,
-`MimeType(file$)` และ `StatusText(404)` ถ้าจะอ่าน JSON ใช้โมดูล `json` ของ QBNex: `'$IMPORT:'json'`
+ใช้ `JsonPair(name$, value$)` และ `JsonList("a, b")` สร้างอาร์เรย์ของข้อความ นอกจากนี้มี `UrlEncode`, `UrlDecode`,
+`MimeType(file$)` และ `StatusText(404)` โปรแกรมที่ใช้แค่ส่วนนี้ เช่น บอต ให้นำเข้า `webnest_text` แทนเซิร์ฟเวอร์ทั้งตัว
+ถ้าจะอ่าน JSON ที่ไม่ได้มาจากคำขอ ใช้โมดูล `json` ของ QBNex: `'$IMPORT:'json'`
 
 ## หน้าเว็บจากเทมเพลต
 
@@ -157,6 +236,8 @@ ReplyTemplate "home.html"                 ' หรือ page$ = Template("home.
 | `{{{name}}}` | ค่าตามที่เป็น ใช้กับ HTML ที่โปรแกรมสร้างเอง เช่น `MarkdownHtml` หรือ `CsrfField` |
 | `{{#if name}}` ... `{{else}}` ... `{{/if}}` | เมื่อค่าไม่ใช่ `""`, `0` หรือ `false` หรือเมื่อรายการมีแถว |
 | `{{#each list}}` ... `{{else}}` ... `{{/each}}` | ทำซ้ำทีละแถว ข้างในนั้น `{{name}}` หาในค่าของแถวก่อน และ `{{@index}}` คือลำดับแถว |
+| `{{#if price > 100}}` ... `{{else if new}}` ..., `{{#unless name}}` | เปรียบเทียบ (`==`, `!=`, `<`, `>`, `<=`, `>=`, `not`) เพิ่มเงื่อนไข และเงื่อนไขกลับด้าน |
+| `{{name \| upper}}` | ฟิลเตอร์: `upper`, `lower`, `trim`, `default:"ไม่มี"`, `length`, `truncate:20`, `number:2`, `url`, `json`, `lines` |
 | `{{> header}}` | ใส่ไฟล์ `header.html` ในโฟลเดอร์เดียวกัน |
 | `{{! หมายเหตุ }}` | ไม่แสดงอะไร |
 
@@ -235,6 +316,9 @@ LOOP
 | `SocketBroadcast text$, [pattern$]` | ส่งถึงทุกซ็อกเก็ตที่เปิดอยู่ (ของ path นั้น) |
 | `SocketClose id, [code], [reason$]` | ปิดซ็อกเก็ต (1000 ถ้าไม่ระบุ) |
 | `SocketCount([pattern$])` | จำนวนที่เปิดอยู่ |
+| `SocketJoin id, room$`, `SocketToRoom room$, text$`, `SocketLeave id` | ห้อง: ส่งข้อความถึงเฉพาะคนที่อยู่ในห้องนั้น (โมดูล `webnest_live`) |
+| `SocketSet id, name$, value$`, `SocketGet(id, name$)` | ข้อมูลที่โปรแกรมอยากจำไว้กับซ็อกเก็ต (โมดูล `webnest_live`) |
+| `SocketKeepAlive seconds` | ส่ง ping เพื่อหาซ็อกเก็ตที่อีกฝั่งหายไปแล้ว |
 | `SocketMaxMessage bytes` | ข้อความที่ใหญ่กว่านี้ทำให้ซ็อกเก็ตถูกปิดด้วย 1009 (ค่าเริ่มต้น 1 MB) |
 
 webnest รับเฉพาะเฟรมที่มี mask ต่อเฟรมที่แบ่งส่งให้ ตอบ ping ตรวจว่าข้อความเป็น UTF-8 และทำขั้นตอนปิดให้ครบ
@@ -243,7 +327,7 @@ webnest รับเฉพาะเฟรมที่มี mask ต่อเฟ
 
 ## ใช้คู่กับหน้าต่างหรืองานอื่น
 
-`WebOpen` รอคำขอถัดไป ส่วน `WebPoll` ไม่รอเลย โปรแกรมจึงเสิร์ฟเว็บไปพร้อมกับทำงานอื่นในลูปเดียวกันได้
+`WebOpen` รอคำขอถัดไป ส่วน `WebPoll` ไม่รอเลย (`WebWait(0.01)` รอไม่เกินเวลานั้น) โปรแกรมจึงเสิร์ฟเว็บไปพร้อมกับทำงานอื่นในลูปเดียวกันได้
 เช่น หน้าต่างของ [formkit](https://github.com/thirawat27/formkit)
 
 ```basic
@@ -267,28 +351,29 @@ LOOP
 | `Web port` | เริ่มรอรับคำขอ เครื่องอื่นในเครือข่ายเข้าได้ถ้าไฟร์วอลล์ไม่กั้น |
 | `DO WHILE WebOpen` ... `LOOP` | หนึ่งรอบต่อหนึ่งคำขอ จนกว่าจะเรียก `WebStop` |
 | `WebPoll` | -1 ถ้ามีคำขอรออยู่ตอนนี้ ไม่รอ |
-| `WebStop` | หยุดหลังตอบคำขอปัจจุบันเสร็จ |
+| `WebStop`, `WebShutdown` | หยุดหลังตอบคำขอปัจจุบันเสร็จ หรือหลังตอบทุกคำขอที่เริ่มแล้ว |
 | `WebClose` | ปิดทุกอย่างทันที |
 | `WebQuiet` | ไม่พิมพ์บรรทัดบอกคำขอบนหน้าจอ |
 | `WebMaxBody bytes` | เนื้อหาที่ใหญ่กว่านี้ได้ 413 (ค่าเริ่มต้น 8 MB) |
 | `WebTimeout seconds` | คำขอที่ส่งไม่ครบภายในเวลานี้ได้ 408 (ค่าเริ่มต้น 10) |
+| `WebKeepAlive seconds` | การเชื่อมต่อรอคำขอถัดไปนานเท่านี้ (ค่าเริ่มต้น 5) ใส่ 0 เพื่อปิดหลังทุกคำตอบ |
 | `WebPort`, `WebServed`, `Replied` | พอร์ต จำนวนคำตอบที่ส่งไปแล้ว และคำขอนี้ตอบแล้วหรือยัง |
 
 ทุกคำสั่งและฟังก์ชันอยู่ใน [docs/reference.md](docs/reference.md)
 
 ## ทำอะไรได้และไม่ได้
 
-webnest ใช้ HTTP/1.1 ตอบหนึ่งคำขอต่อหนึ่งการเชื่อมต่อ เปิดการเชื่อมต่อพร้อมกันได้ถึง 64 ช่อง และ WebSocket ได้อีก 256 ช่อง
+webnest ใช้ HTTP/1.1 เปิดการเชื่อมต่อค้างไว้รอคำขอถัดไปเมื่ออีกฝั่งขอ เปิดการเชื่อมต่อพร้อมกันได้ถึง 64 ช่อง และ WebSocket ได้อีก 256 ช่อง
 พอสำหรับเครื่องมือ แดชบอร์ด API ในเครื่อง งานโรงเรียน และเว็บไซต์เล็กๆ แต่ไม่ทำ HTTPS เอง
 ถ้าจะเปิดให้คนจากอินเทอร์เน็ตเข้า ให้วางไว้หลัง proxy เช่น Caddy หรือ nginx
 คุกกี้จะเป็น `Secure` เมื่อ proxy ส่ง `X-Forwarded-Proto: https` มา ซึ่ง Caddy ส่งให้เองอยู่แล้ว
-เซสชันเก็บไว้ในหน่วยความจำ จึงหายไปเมื่อโปรแกรมจบ และคำขอถูกตอบทีละคำขอ คำขอที่ช้า (เช่น `PasswordHash`) จึงทำให้คำขออื่นรอ
+เซสชันเก็บไว้ในหน่วยความจำและหายไปเมื่อโปรแกรมจบ เว้นแต่ใช้ `SessionFile "sessions.dat"` เพื่อเก็บลงไฟล์ และคำขอถูกตอบทีละคำขอ คำขอที่ช้า (เช่น `PasswordHash`) จึงทำให้คำขออื่นรอ
 
 ## การทดสอบ
 
 `tests/cases` มีโปรแกรมที่เปิดเซิร์ฟเวอร์แล้วคุยกับมันผ่านการเชื่อมต่อจริง CI รันด้วย conformance runner ของ QBNex
 บน Windows, Linux และ macOS ค่าทดสอบมาจาก RFC 4231 (HMAC), RFC 7914 (PBKDF2), RFC 7515 (JWS) และ RFC 6455 (WebSocket)
-และ Markdown ตรวจเทียบกับ markdown-it
+และ Markdown ตรวจเทียบกับ markdown-it บางโปรแกรมใช้ package อื่นด้วย ให้ติดตั้งก่อน: `qbit install qbtest tuplewood`
 
 ```sh
 cargo run --release -p qbnex-conformance -- --qb ./qb --cases ../webnest/tests/cases

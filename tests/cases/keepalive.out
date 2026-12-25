@@ -1,0 +1,35 @@
+== one after the other
+200 OK | Connection: keep-alive | path /a
+open:-1 
+200 OK | Connection: keep-alive | path /b
+open:-1 
+200 OK | Connection: keep-alive | 
+open:-1 
+404 Not Found | Connection: keep-alive | 404 Not Found
+open:-1 
+200 OK | Connection: close | path /last
+open: 0 
+== all at once
+200 OK | Connection: keep-alive | path /1
+200 OK | Connection: keep-alive | body GET /xyz 
+200 OK | Connection: keep-alive | path /3
+200 OK | Connection: close | path /4
+open: 0 
+== the second in two halves
+200 OK | Connection: keep-alive | path /1
+open:-1 
+200 OK | Connection: keep-alive | path /2
+open:-1 
+== a second that is wrong
+400 Bad Request | Connection: close | Bad Request
+open: 0 
+== quiet for longer than WebKeepAlive
+200 OK | Connection: keep-alive | path /1
+open:-1 
+open: 0 
+== off
+200 OK | Connection: close | path /1
+open: 0 
+== more connections than are kept
+ 100 answers
+ 114 lines in the log, served 113 

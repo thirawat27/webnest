@@ -1,0 +1,11 @@
+rooms: 3  2  0 -1  0  0 
+names: [A][Bo][][]
+rooms: 2  1 
+ 1 <1 to all><1 only 1>
+ 2 <1 to all>
+ 3 <1 to all><1 to odd but 1>
+== pings
+closed 2 Bo-1  0  1006  1 
+1 was asked:-1  open: 2 /ws [] /ws
+3 was asked: 0 
+closed 1 A-1 -1  1006  0 

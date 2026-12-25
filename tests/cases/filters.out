@@ -1,0 +1,55 @@
+== else if, unless
+one.two.many.big.
+large none yes
+bce
+open b
+<p>
+b
+</p>
+[] |
+== comparisons
+price == 9.5: yes
+price < s: yes
+price > s: no
+s >= 10: yes
+s <= 9: no
+name == "ann lee": yes
+name != "x < y": yes
+"b" > "a": yes
+missing == "": yes
+s == &HA: no
+name ==: no
+== s: no
+a b c: no
+== the row
+A1/3*, B2/3, C3/3*.
+b3 b3! b3 []
+== filters
+name | upper: ANN LEE
+name|upper|lower: ann lee
+missing | default:none: none
+missing | default:"a: b": a: b
+name | default:x: ann lee
+th | length: 14
+th | truncate:4: สวัส…
+th | truncate:12: สวัสดีครับ ก้้
+th | truncate:99: สวัสดีครับ ก้้
+name | truncate:3 | upper: ANN…
+html | upper: &lt;B&gt;
+A &amp; B
+html | lines: &lt;b&gt;<br>
+a &amp; b
+name | url: ann%20lee
+th | truncate:1 | url: %E0%B8%AA%E2%80%A6
+js | json: &quot;\u003c/script\u003e\&quot;\\ก\u0009&quot;
+s | nosuch: 10
+price | number:2: 9.50
+price | number: 10
+big1 | number:2: 1,234,567,890,124.00
+neg | number:2: -1,234.50
+tiny | number:1: 0.0
+name | number:2: ann lee
+<b><br>
+a & b "\u003c/script\u003e\"\\ก\u0009"
+== names as they were
+pipe by name

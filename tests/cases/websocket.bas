@@ -121,8 +121,12 @@ PUT #cl(4), , b$
 Send 4, 1, STRING$(150000, "p"), -1
 Send 4, 137, "between", -1
 Send 4, 128, STRING$(150000, "q"), -1
-PRINT Frame$(4)
-PRINT Frame$(4)
+' the pong may come before the last piece of the message is there: the frames
+' are shown when both have come
+f$ = Frame$(4)
+b$ = Frame$(4)
+PRINT f$
+PRINT b$
 WebClose
 SYSTEM
 

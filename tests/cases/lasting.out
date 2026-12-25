@@ -1,0 +1,34 @@
+== the file
+written:-1  0 
+whole: [00e0b881]
+cut: []
+changed: []
+empty: []
+whole: [00e0b881]
+another key: []
+too old: []
+webnest: wn.ses is not a file of sessions (it is left alone)
+not ours: []
+left alone: something else
+== messages
+#1 HTTP/1.1 200 OK
+  info=Saved <1>;=;error=ผิด
+#1 HTTP/1.1 200 OK
+  no message
+== pages
+#1 HTTP/1.1 200 OK
+  5 of 10: 41 to 50 <nav class='pager'><a href='?q=%3Cb%3E%27&amp;x&amp;page=4' rel='prev'><</a> <a href='?q=%3Cb%3E%27&amp;x&amp;page=1'>1</a> &hellip; <a href='?q=%3Cb%3E%27&amp;x&amp;page=3'>3</a> <a href='?q=%3Cb%3E%27&amp;x&amp;page=4'>4</a> <b aria-current='page'>5</b> <a href='?q=%3Cb%3E%27&amp;x&amp;page=6'>6</a> <a href='?q=%3Cb%3E%27&amp;x&amp;page=7'>7</a> &hellip; <a href='?q=%3Cb%3E%27&amp;x&amp;page=10'>10</a> <a href='?q=%3Cb%3E%27&amp;x&amp;page=6' rel='next'>></a></nav>
+#2 HTTP/1.1 200 OK
+  1 of 10: 1 to 10 <nav class='pager'><b aria-current='page'>1</b> <a href='?page=2'>2</a> <a href='?page=3'>3</a> &hellip; <a href='?page=10'>10</a> <a href='?page=2' rel='next'>></a></nav>
+#3 HTTP/1.1 200 OK
+  10 of 10: 91 to 95 <nav class='pager'><a href='?page=9' rel='prev'><</a> <a href='?page=1'>1</a> &hellip; <a href='?page=8'>8</a> <a href='?page=9'>9</a> <b aria-current='page'>10</b></nav>
+#4 HTTP/1.1 200 OK
+  1 of 10: 1 to 10 <nav class='pager'><b aria-current='page'>1</b> <a href='?page=2'>2</a> <a href='?page=3'>3</a> &hellip; <a href='?page=10'>10</a> <a href='?page=2' rel='next'>></a></nav>
+#5 HTTP/1.1 200 OK
+  1 of 10: 1 to 10 <nav class='pager'><b aria-current='page'>1</b> <a href='?page=2'>2</a> <a href='?page=3'>3</a> &hellip; <a href='?page=10'>10</a> <a href='?page=2' rel='next'>></a></nav>
+#6 HTTP/1.1 200 OK
+  1 of 1: 1 to 0 
+#7 HTTP/1.1 200 OK
+  2 of 2: 11 to 11 <nav class='pager'><a href='?total=11&amp;page=1' rel='prev'><</a> <a href='?total=11&amp;page=1'>1</a> <b aria-current='page'>2</b></nav>
+#8 HTTP/1.1 200 OK
+  1 of 1: 1 to 10 

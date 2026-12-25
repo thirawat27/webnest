@@ -1,0 +1,21 @@
+== pieces
+#1 HTTP/1.1 200 OK chunked:-1  4\r\na,b\n\r\n1A\r\nxxxxxxxxxxxxxxxxxxxxxxxxxx\r\n0\r\n\r\n
+#2 HTTP/1.1 200 OK chunked: 0  a,b\nxxxxxxxxxxxxxxxxxxxxxxxxxx
+#3 HTTP/1.1 200 OK chunked:-1  
+open: 0  0 
+== events
+open: 2  1  2  0 
+listener 1 -1 -1 -1 
+#1 HTTP/1.1 200 OK chunked: 0  data: to all\n\nevent: newsdata: forged\nid: 7\ndata: line 1\ndata: line 2\ndata: line 3\ndata: \n\n
+listener 2 -1 -1 -1 
+#2 HTTP/1.1 200 OK chunked: 0  data: to all\n\nid: 8\ndata: ก\n\n
+open: 0  1 
+== timers
+five ticks:-1  not too soon:-1 
+stopped:-1  once: 1  a request between:-1 
+== the end
+new connection: 0 
+in time:-1  open: 0 
+#4 HTTP/1.1 200 OK
+  answered at the end
+listener ended:-1 

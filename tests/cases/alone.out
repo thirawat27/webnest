@@ -1,0 +1,8 @@
+  ok    JSON text
+  ok    URLs
+  ok    HTML, types and statuses
+  ok    numbers
+  ok    HMAC of RFC 4231, case 2
+  ok    a template and Markdown
+
+6 tests: 6 passed (24 checks)

@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shelf</title>
+<style>
+:root { color-scheme: light dark }
+body { font-family: sans-serif; max-width: 42rem; margin: 2rem auto; padding: 0 1rem; line-height: 1.5 }
+form { display: flex; flex-wrap: wrap; gap: .5rem }
+input { font: inherit; min-width: 0; max-width: 100% }
+input[name=note] { flex: 1 1 12rem }
+button { font: inherit }
+li { margin: .5rem 0; overflow-wrap: anywhere }
+small { opacity: .75 }
+</style>
+</head>
+<body>
+<h1>Shelf</h1>
+{{#each flash}}
+<p role="status"><strong>{{text}}</strong></p>
+{{/each}}
+<form method="post" action="/api/files" enctype="multipart/form-data">
+  <input type="file" name="file" multiple aria-label="Files">
+  <input name="note" maxlength="80" placeholder="A note" aria-label="A note">
+  <button>Put on the shelf</button>
+</form>
+<ul>
+{{#each files}}
+  <li><a href="/files/{{id}}">{{name}}</a> <small>{{size | number:1}} KB{{#if note}} &middot; {{note}}{{/if}}</small></li>
+{{else}}
+  <li>Nothing here yet.</li>
+{{/each}}
+</ul>
+<script>
+new EventSource('/events').addEventListener('shelf', () => location.reload());
+</script>
+</body>
+</html>

@@ -1,0 +1,113 @@
+== groups
+#1 HTTP/1.1 200 OK
+  api v1 user 7
+#2 HTTP/1.1 200 OK
+  api v2
+#3 HTTP/1.1 404 Not Found
+  404 Not Found
+#4 HTTP/1.1 404 Not Found
+  404 Not Found
+#5 HTTP/1.1 200 OK
+  user 7
+#6 HTTP/1.1 401 Unauthorized
+  log in first
+#7 HTTP/1.1 404 Not Found
+  404 Not Found
+== methods
+#1 HTTP/1.1 405 Method Not Allowed
+  Allow: GET, HEAD, DELETE, OPTIONS
+  405 Method Not Allowed
+#2 HTTP/1.1 405 Method Not Allowed
+  Allow: GET, HEAD, DELETE, OPTIONS
+  405 Method Not Allowed
+#3 HTTP/1.1 204 No Content
+  Allow: GET, HEAD, DELETE, OPTIONS
+#4 HTTP/1.1 200 OK
+#5 HTTP/1.1 404 Not Found
+  404 Not Found
+== pages of errors
+#1 HTTP/1.1 404 Not Found
+  Content-Type: text/plain; charset=utf-8
+  404 Not Found
+#2 HTTP/1.1 503 Service Unavailable
+  Content-Type: text/html; charset=utf-8
+  <h1>503: Service Unavailable</h1>
+#3 HTTP/1.1 404 Not Found
+  Content-Type: text/plain; charset=utf-8
+  my own text
+#4 HTTP/1.1 404 Not Found
+  Content-Type: text/plain; charset=utf-8
+  404 Not Found
+== other sites
+#1 HTTP/1.1 200 OK
+  Access-Control-Allow-Origin: *
+  user 1
+#2 HTTP/1.1 204 No Content
+  Access-Control-Allow-Origin: *
+  Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE
+  Access-Control-Allow-Headers: x-a, x-b
+  Access-Control-Max-Age: 600
+  Vary: Access-Control-Request-Headers
+turns of the loop: 1 
+#1 HTTP/1.1 200 OK
+  Access-Control-Allow-Origin: https://b.com
+  Access-Control-Allow-Credentials: true
+  Vary: Origin
+  user 1
+#2 HTTP/1.1 200 OK
+  Vary: Origin
+  user 1
+#3 HTTP/1.1 200 OK
+  Vary: Origin
+  user 1
+#4 HTTP/1.1 204 No Content
+  Access-Control-Allow-Origin: https://a.com
+  Access-Control-Allow-Credentials: true
+  Access-Control-Allow-Methods: GET, PUT
+  Access-Control-Allow-Headers: X-Key
+  Access-Control-Max-Age: 5
+  Vary: Origin
+== limits
+#1 HTTP/1.1 200 OK
+  user 1
+#2 HTTP/1.1 200 OK
+  user 1
+#3 HTTP/1.1 429 Too Many Requests
+  Retry-After: 60
+  <h1>429: Too Many Requests</h1>
+#4 HTTP/1.1 200 OK
+  user 1
+#5 HTTP/1.1 200 OK
+  1.2.3.4
+#6 HTTP/1.1 200 OK
+  127.0.0.1
+#7 HTTP/1.1 200 OK
+  2001:db8::1
+#8 HTTP/1.1 200 OK
+  user 1
+#9 HTTP/1.1 429 Too Many Requests
+  Retry-After: 60
+  <h1>429: Too Many Requests</h1>
+#10 HTTP/1.1 200 OK
+  ann
+#11 HTTP/1.1 400 Bad Request
+  Bad Request
+of my own: 0  0 -1  0 
+after its time: 0 
+== health and metrics
+#1 HTTP/1.1 200 OK
+  Content-Type: application/json; charset=utf-8
+  Cache-Control: no-store
+  {"status":"ok","uptime":
+#2 HTTP/1.1 200 OK
+  Content-Type: application/json; charset=utf-8
+  Cache-Control: no-store
+#3 HTTP/1.1 404 Not Found
+  Content-Type: text/plain; charset=utf-8
+  404 Not Found
+-1 -1 -1 -1 
+== the log
+1.2.3.5 - - [ 28 //:] "GET /users/1 HTTP/1.1" 200 6 "-" "-"
+1.2.3.5 - - [ 28 //:] "GET /users/1 HTTP/1.1" 429 31 "-" "-"
+127.0.0.1 - ann [ 28 //:] "GET /who HTTP/1.1" 200 3 "http://x/" "a\"b\\\x1b[2J"
+127.0.0.1 - - [ 28 //:] "BROKEN\x09x" 400 11 "-" "-"

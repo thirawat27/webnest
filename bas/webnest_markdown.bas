@@ -23,19 +23,21 @@
 ' The HTML of Markdown text. rawHtml -1 lets HTML in the text through as it
 ' is: only for text you trust.
 FUNCTION MarkdownHtml$ (text AS STRING, OPTIONAL rawHtml AS LONG = 0)
-    DIM t AS STRING, i AS LONG, c AS STRING, r AS STRING, gap AS LONG
+    DIM t AS STRING, i AS LONG, r AS STRING, gap AS LONG, plain AS LONG
     t = text
     IF LEFT$(t, 3) = CHR$(239) + CHR$(187) + CHR$(191) THEN t = MID$(t, 4)
     ' one kind of line end, and no NUL or the two marks the lists use
+    plain = 1
     FOR i = 1 TO LEN(t)
-        c = MID$(t, i, 1)
-        SELECT CASE ASC(c)
+        SELECT CASE ASC(t, i)
             CASE 13
+                r = r + MID$(t, plain, i - plain): plain = i + 1
                 IF MID$(t, i + 1, 1) <> CHR$(10) THEN r = r + CHR$(10)
-            CASE 0, 1, 2: r = r + CHR$(239) + CHR$(191) + CHR$(189)
-            CASE ELSE: r = r + c
+            CASE 0, 1, 2
+                r = r + MID$(t, plain, i - plain) + CHR$(239) + CHR$(191) + CHR$(189): plain = i + 1
         END SELECT
     NEXT
+    r = r + MID$(t, plain)
     MarkdownHtml$ = wnMdBlocks$(r, 0, gap, rawHtml, 0)
 END FUNCTION
 
@@ -594,34 +596,33 @@ END FUNCTION
 
 ' s with the marks of tight paragraphs as <p> and </p>.
 FUNCTION wnMdLoose$ (s AS STRING)
-    DIM r AS STRING, i AS LONG, c AS STRING
+    DIM r AS STRING, i AS LONG, plain AS LONG
+    plain = 1
     FOR i = 1 TO LEN(s)
-        c = MID$(s, i, 1)
-        IF c = CHR$(1) THEN
-            r = r + "<p>"
-        ELSEIF c = CHR$(2) THEN
-            r = r + "</p>"
-        ELSE
-            r = r + c
+        IF ASC(s, i) = 1 THEN
+            r = r + MID$(s, plain, i - plain) + "<p>": plain = i + 1
+        ELSEIF ASC(s, i) = 2 THEN
+            r = r + MID$(s, plain, i - plain) + "</p>": plain = i + 1
         END IF
     NEXT
-    wnMdLoose$ = r
+    wnMdLoose$ = r + MID$(s, plain)
 END FUNCTION
 
 ' s without the marks a tight paragraph left.
 FUNCTION wnMdDrop$ (s AS STRING)
-    DIM r AS STRING, i AS LONG, c AS STRING
+    DIM r AS STRING, i AS LONG, plain AS LONG
+    plain = 1
     FOR i = 1 TO LEN(s)
-        c = MID$(s, i, 1)
-        IF c <> CHR$(1) AND c <> CHR$(2) THEN r = r + c
+        IF ASC(s, i) = 1 OR ASC(s, i) = 2 THEN r = r + MID$(s, plain, i - plain): plain = i + 1
     NEXT
-    wnMdDrop$ = r
+    wnMdDrop$ = r + MID$(s, plain)
 END FUNCTION
 
 ' ln, which starts at column col, with the tabs of its indent as spaces (tab
 ' stops of 4).
 FUNCTION wnMdTabs$ (ln AS STRING, col AS LONG)
     DIM r AS STRING, i AS LONG, c AS STRING
+    IF INSTR(ln, CHR$(9)) = 0 THEN wnMdTabs$ = ln: EXIT FUNCTION
     FOR i = 1 TO LEN(ln)
         c = MID$(ln, i, 1)
         IF c = " " THEN
@@ -637,14 +638,15 @@ END FUNCTION
 
 FUNCTION wnMdIndent& (ln AS STRING)
     DIM k AS LONG
-    DO WHILE MID$(ln, k + 1, 1) = " "
+    DO WHILE k < LEN(ln)
+        IF ASC(ln, k + 1) <> 32 THEN EXIT DO
         k = k + 1
     LOOP
     wnMdIndent& = k
 END FUNCTION
 
 FUNCTION wnMdBlank% (ln AS STRING)
-    wnMdBlank% = (LTRIM$(RTRIM$(ln)) = "")
+    wnMdBlank% = (wnMdIndent(ln) = LEN(ln))
 END FUNCTION
 
 '-------------------------------------------------------------------------------
@@ -656,17 +658,33 @@ FUNCTION wnMdInline$ (text AS STRING, rawHtml AS LONG)
     DIM p AS LONG, c AS STRING, cur AS STRING, nn AS LONG, dn AS LONG
     DIM k AS LONG, rl AS LONG, q AS LONG, bef AS STRING, aft AS STRING
     DIM lf AS LONG, rf AS LONG, o AS LONG, d AS LONG, use AS LONG, found AS LONG
-    DIM r AS STRING, x AS STRING, endAt AS LONG, sp AS LONG
+    DIM r AS STRING, x AS STRING, endAt AS LONG, sp AS LONG, top AS LONG, kind AS LONG, low(0 TO 17) AS LONG
 
-    REDIM node(1 TO 16) AS STRING, dNode(1 TO 16) AS LONG, dCh(1 TO 16) AS STRING
-    REDIM dCnt(1 TO 16) AS LONG, dOrig(1 TO 16) AS LONG, dOpen(1 TO 16) AS LONG
-    REDIM dClose(1 TO 16) AS LONG, dOn(1 TO 16) AS LONG, dPre(1 TO 16) AS STRING, dPost(1 TO 16) AS STRING
-
-    REDIM closes(0 TO 0) AS LONG
-    IF INSTR(text, "[") THEN wnMdPairs text, closes()
+    ' most text has none of these: the arrays are made when they are needed
+    IF INSTR(text, "*") > 0 OR INSTR(text, "_") > 0 OR INSTR(text, "~") > 0 THEN
+        REDIM node(1 TO 16) AS STRING, dNode(1 TO 16) AS LONG, dCh(1 TO 16) AS STRING
+        REDIM dCnt(1 TO 16) AS LONG, dOrig(1 TO 16) AS LONG, dOpen(1 TO 16) AS LONG
+        REDIM dClose(1 TO 16) AS LONG, dPrev(1 TO 16) AS LONG, dPre(1 TO 16) AS STRING, dPost(1 TO 16) AS STRING
+    END IF
+    IF INSTR(text, "[") THEN
+        REDIM closes(0 TO 0) AS LONG
+        wnMdPairs text, closes()
+    END IF
 
     p = 1
     DO WHILE p <= LEN(text)
+        ' the plain text up to the next sign at once
+        q = p
+        DO WHILE q <= LEN(text)
+            SELECT CASE ASC(text, q)
+                CASE 10, 33, 38, 42, 60, 91, 92, 95, 96, 126: EXIT DO ' LF ! & * < [ \ _ ` ~
+            END SELECT
+            q = q + 1
+        LOOP
+        IF q > p THEN
+            cur = cur + wnMdEsc$(MID$(text, p, q - p)): p = q
+            IF p > LEN(text) THEN EXIT DO
+        END IF
         c = MID$(text, p, 1)
         SELECT CASE c
             CASE "\"
@@ -719,10 +737,10 @@ FUNCTION wnMdInline$ (text AS STRING, rawHtml AS LONG)
                         REDIM _PRESERVE dNode(1 TO dn * 2) AS LONG: REDIM _PRESERVE dCh(1 TO dn * 2) AS STRING
                         REDIM _PRESERVE dCnt(1 TO dn * 2) AS LONG: REDIM _PRESERVE dOrig(1 TO dn * 2) AS LONG
                         REDIM _PRESERVE dOpen(1 TO dn * 2) AS LONG: REDIM _PRESERVE dClose(1 TO dn * 2) AS LONG
-                        REDIM _PRESERVE dOn(1 TO dn * 2) AS LONG: REDIM _PRESERVE dPre(1 TO dn * 2) AS STRING
+                        REDIM _PRESERVE dPrev(1 TO dn * 2) AS LONG: REDIM _PRESERVE dPre(1 TO dn * 2) AS STRING
                         REDIM _PRESERVE dPost(1 TO dn * 2) AS STRING
                     END IF
-                    dNode(dn) = nn: dCh(dn) = c: dCnt(dn) = rl: dOrig(dn) = rl: dOn(dn) = -1
+                    dNode(dn) = nn: dCh(dn) = c: dCnt(dn) = rl: dOrig(dn) = rl
                     dPre(dn) = "": dPost(dn) = ""
                     IF c = "_" THEN
                         dOpen(dn) = lf AND (NOT rf OR wnMdPunct(bef))
@@ -770,21 +788,29 @@ FUNCTION wnMdInline$ (text AS STRING, rawHtml AS LONG)
                 DO WHILE MID$(text, p, 1) = " "
                     p = p + 1
                 LOOP
-
-            CASE ELSE
-                cur = cur + wnMdEsc$(c): p = p + 1
         END SELECT
     LOOP
-    nn = nn + 1: IF nn > UBOUND(node) THEN REDIM _PRESERVE node(1 TO nn) AS STRING
-    node(nn) = cur
+    IF dn THEN
+        nn = nn + 1: IF nn > UBOUND(node) THEN REDIM _PRESERVE node(1 TO nn) AS STRING
+        node(nn) = cur
+    ELSE
+        r = cur
+    END IF
 
-    ' emphasis: each closer takes the nearest opener of its kind
+    ' emphasis: each closer takes the nearest opener of its kind. dPrev goes from
+    ' one opener that is left to the one before it (top is the last), and low is
+    ' where a closer of the same kind looked in vain: looking at all of them again
+    ' for each closer is slow
     FOR d = 1 TO dn
-        IF dOn(d) AND dClose(d) THEN
+        dPrev(d) = top
+        IF dClose(d) THEN
+            kind = (INSTR("*_~", dCh(d)) - 1) * 6 + (dOrig(d) MOD 3)
+            IF dOpen(d) THEN kind = kind + 3
             DO WHILE dCnt(d) > 0
                 found = 0
-                FOR o = d - 1 TO 1 STEP -1
-                    IF dOn(o) AND dOpen(o) AND dCh(o) = dCh(d) AND dCnt(o) > 0 THEN
+                o = dPrev(d)
+                DO WHILE o > low(kind)
+                    IF dCh(o) = dCh(d) THEN
                         IF dCh(d) = "~" THEN
                             found = o
                         ELSEIF (dClose(o) OR dOpen(d)) AND (dOrig(o) + dOrig(d)) MOD 3 = 0 AND NOT ((dOrig(o) MOD 3 = 0) AND (dOrig(d) MOD 3 = 0)) THEN
@@ -792,10 +818,11 @@ FUNCTION wnMdInline$ (text AS STRING, rawHtml AS LONG)
                         ELSE
                             found = o
                         END IF
-                        IF found THEN EXIT FOR
+                        IF found THEN EXIT DO
                     END IF
-                NEXT
-                IF found = 0 THEN EXIT DO
+                    o = dPrev(o)
+                LOOP
+                IF found = 0 THEN low(kind) = d - 1: EXIT DO
                 o = found
                 IF dCh(d) = "~" THEN
                     use = 2: dPost(o) = "<s>" + dPost(o): dPre(d) = dPre(d) + "</s>"
@@ -805,12 +832,10 @@ FUNCTION wnMdInline$ (text AS STRING, rawHtml AS LONG)
                     use = 1: dPost(o) = "<em>" + dPost(o): dPre(d) = dPre(d) + "</em>"
                 END IF
                 dCnt(o) = dCnt(o) - use: dCnt(d) = dCnt(d) - use
-                FOR k = o + 1 TO d - 1
-                    dOn(k) = 0
-                NEXT
-                IF dCnt(o) = 0 THEN dOn(o) = 0
+                IF dCnt(o) = 0 THEN dPrev(d) = dPrev(o) ELSE dPrev(d) = o
             LOOP
         END IF
+        IF dOpen(d) AND dCnt(d) > 0 THEN top = d ELSE top = dPrev(d)
     NEXT
     FOR d = 1 TO dn
         node(dNode(d)) = dPre(d) + STRING$(dCnt(d), dCh(d)) + dPost(d)
@@ -1032,25 +1057,24 @@ END FUNCTION
 ' HTML signs as entities. CHR$(0) for javascript:, vbscript:, file: and
 ' data: other than images.
 FUNCTION wnMdUrl$ (url AS STRING)
-    DIM u AS STRING, r AS STRING, i AS LONG, c AS STRING, a AS LONG
+    DIM u AS STRING, r AS STRING, i AS LONG, e AS STRING, a AS LONG, plain AS LONG
     u = LCASE$(LTRIM$(url))
     IF LEFT$(u, 11) = "javascript:" OR LEFT$(u, 9) = "vbscript:" OR LEFT$(u, 5) = "file:" THEN wnMdUrl$ = CHR$(0): EXIT FUNCTION
     IF LEFT$(u, 5) = "data:" THEN
         IF LEFT$(u, 15) <> "data:image/gif;" AND LEFT$(u, 15) <> "data:image/png;" AND LEFT$(u, 16) <> "data:image/jpeg;" AND LEFT$(u, 16) <> "data:image/webp;" THEN wnMdUrl$ = CHR$(0): EXIT FUNCTION
     END IF
+    plain = 1
     FOR i = 1 TO LEN(url)
-        c = MID$(url, i, 1): a = ASC(c)
-        IF c = "%" AND wnMdIsHex(MID$(url, i + 1, 2)) THEN
-            r = r + c
-        ELSEIF (a >= 48 AND a <= 57) OR (a >= 65 AND a <= 90) OR (a >= 97 AND a <= 122) OR INSTR(";/?:@=+$,-_.!~*'()#", c) > 0 THEN
-            r = r + c
-        ELSEIF c = "&" THEN
-            r = r + "&amp;"
-        ELSE
-            r = r + "%" + RIGHT$("0" + HEX$(a), 2)
-        END IF
+        a = ASC(url, i): e = ""
+        SELECT CASE a
+            CASE 97 TO 122, 63 TO 90, 39 TO 59, 33, 35, 36, 61, 95, 126 ' a-z ?@A-Z '()*+,-./0-9:; ! # $ = _ ~
+            CASE 38: e = "&amp;"
+            CASE 37: IF NOT wnMdIsHex(MID$(url, i + 1, 2)) THEN e = "%25"
+            CASE ELSE: e = "%" + RIGHT$("0" + HEX$(a), 2)
+        END SELECT
+        IF e <> "" THEN r = r + MID$(url, plain, i - plain) + e: plain = i + 1
     NEXT
-    wnMdUrl$ = r
+    wnMdUrl$ = r + MID$(url, plain)
 END FUNCTION
 
 ' text for an attribute: without the \ before punctuation, safe inside HTML,
@@ -1104,6 +1128,7 @@ END FUNCTION
 ' characters they are (so that wnMdUrl sees what the browser will).
 FUNCTION wnMdUnescape$ (text AS STRING)
     DIM r AS STRING, i AS LONG, c AS STRING, k AS LONG
+    IF INSTR(text, "\") = 0 AND INSTR(text, "&") = 0 THEN wnMdUnescape$ = text: EXIT FUNCTION
     i = 1
     DO WHILE i <= LEN(text)
         c = MID$(text, i, 1)
@@ -1121,18 +1146,20 @@ END FUNCTION
 
 ' text safe inside HTML: & < > " become entities.
 FUNCTION wnMdEsc$ (text AS STRING)
-    DIM r AS STRING, i AS LONG, c AS STRING
+    DIM r AS STRING, i AS LONG, plain AS LONG, e AS STRING
+    IF INSTR(text, "&") = 0 AND INSTR(text, "<") = 0 AND INSTR(text, ">") = 0 AND INSTR(text, CHR$(34)) = 0 THEN wnMdEsc$ = text: EXIT FUNCTION
+    plain = 1
     FOR i = 1 TO LEN(text)
-        c = MID$(text, i, 1)
-        SELECT CASE c
-            CASE "&": r = r + "&amp;"
-            CASE "<": r = r + "&lt;"
-            CASE ">": r = r + "&gt;"
-            CASE CHR$(34): r = r + "&quot;"
-            CASE ELSE: r = r + c
+        SELECT CASE ASC(text, i)
+            CASE 38: e = "&amp;"
+            CASE 60: e = "&lt;"
+            CASE 62: e = "&gt;"
+            CASE 34: e = "&quot;"
+            CASE ELSE: e = ""
         END SELECT
+        IF e <> "" THEN r = r + MID$(text, plain, i - plain) + e: plain = i + 1
     NEXT
-    wnMdEsc$ = r
+    wnMdEsc$ = r + MID$(text, plain)
 END FUNCTION
 
 ' How many c are in a row at p.

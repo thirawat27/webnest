@@ -1,16 +1,25 @@
 [package]
 name = "webnest"
-version = "0.2.1"
+version = "1.0.0"
 description = "Web servers, JSON APIs and WebSockets as plain BASIC statements: routes, forms, cookies, files, templates, Markdown, logins with sessions, password hashes, CSRF and JWT"
 license = "MIT"
 repository = "https://github.com/thirawat27/webnest"
 homepage = "https://github.com/thirawat27/webnest"
 keywords = ["web", "http", "server", "api", "websocket", "template", "markdown", "session", "jwt", "password"]
-qbnex = ">=2.6.2"
+qbnex = ">=2.7.0"
 abi = 1
 
 [modules]
 webnest = "bas/webnest.bas"
+webnest_text = "bas/webnest_text.bas"
+webnest_kit = "bas/webnest_kit.bas"
 webnest_template = "bas/webnest_template.bas"
 webnest_markdown = "bas/webnest_markdown.bas"
 webnest_crypto = "bas/webnest_crypto.bas"
+webnest_forms = "bas/webnest_forms.bas"
+webnest_api = "bas/webnest_api.bas"
+webnest_live = "bas/webnest_live.bas"
+webnest_jobs = "bas/webnest_jobs.bas"
+
+[dependencies]
+clockwork = "^1.0.0"

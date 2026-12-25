@@ -31,10 +31,6 @@ $IF WIN THEN
     DIM SHARED wngCSha256 AS _OFFSET ' HMAC-SHA256 of the system, once opened
 $END IF
 
-' the pool of the fallback generator (used only when the system gives no
-' random bytes)
-DIM SHARED wngCPool AS STRING, wngCCount AS _INTEGER64
-
 '-------------------------------------------------------------------------------
 ' Hashes and comparisons
 '-------------------------------------------------------------------------------
@@ -121,7 +117,8 @@ FUNCTION RandomBytes$ (count AS LONG)
             ok = -1
         END IF
     $END IF
-    IF NOT ok THEN b = wnFallbackBytes$(count)
+    ' weaker bytes would make tokens that can be guessed, so there are none
+    IF NOT ok THEN ERROR 57
     RandomBytes$ = b
 END FUNCTION
 
@@ -308,20 +305,3 @@ $IF WIN THEN
         IF wnBCryptPbkdf2(wngCSha256, _OFFSET(password), LEN(password), _OFFSET(salt), LEN(salt), iterations, _OFFSET(r), bytes, 0) = 0 THEN wnSystemPbkdf2$ = r
     END FUNCTION
 $END IF
-
-' Random bytes when the system gives none: SHA-256 of a pool of the clock,
-' the date and a counter. Weaker than the system's generator.
-FUNCTION wnFallbackBytes$ (count AS LONG)
-    DIM r AS STRING, t AS DOUBLE
-    IF wngCPool = "" THEN
-        RANDOMIZE TIMER
-        wngCPool = wnSha$(DATE$ + TIME$ + STR$(TIMER(.001)) + STR$(RND) + STR$(Date_Now))
-    END IF
-    DO WHILE LEN(r) < count
-        wngCCount = wngCCount + 1
-        t = TIMER(.001)
-        wngCPool = wnSha$(wngCPool + STR$(wngCCount) + STR$(t) + STR$(RND))
-        r = r + wnSha$("out" + wngCPool)
-    LOOP
-    wnFallbackBytes$ = LEFT$(r, count)
-END FUNCTION

@@ -1,0 +1,149 @@
+== a file
+#1 HTTP/1.1 200 OK
+  Content-Length: 10
+  Cache-Control: public, max-age=60
+  ETag: "87acec17cd9dcd20a716"
+  Accept-Ranges: bytes
+  0123456789
+#2 HTTP/1.1 304 Not Modified
+  Cache-Control: public, max-age=60
+  ETag: "87acec17cd9dcd20a716"
+#3 HTTP/1.1 304 Not Modified
+  Cache-Control: public, max-age=60
+  ETag: "87acec17cd9dcd20a716"
+#4 HTTP/1.1 200 OK
+  Content-Length: 10
+  Cache-Control: public, max-age=60
+  ETag: "87acec17cd9dcd20a716"
+  Accept-Ranges: bytes
+  0123456789
+== parts of it
+#1 HTTP/1.1 206 Partial Content
+  Content-Length: 4
+  Content-Range: bytes 0-3/10
+  0123
+#2 HTTP/1.1 206 Partial Content
+  Content-Length: 3
+  Content-Range: bytes 7-9/10
+  789
+#3 HTTP/1.1 206 Partial Content
+  Content-Length: 2
+  Content-Range: bytes 8-9/10
+  89
+#4 HTTP/1.1 206 Partial Content
+  Content-Length: 10
+  Content-Range: bytes 0-9/10
+  0123456789
+#5 HTTP/1.1 206 Partial Content
+  Content-Length: 5
+  Content-Range: bytes 5-9/10
+  56789
+#6 HTTP/1.1 416 Range Not Satisfiable
+  Content-Length: 25
+  Content-Range: bytes */10
+  416 Range Not Satisfiable
+#7 HTTP/1.1 416 Range Not Satisfiable
+  Content-Length: 25
+  Content-Range: bytes */10
+  416 Range Not Satisfiable
+#8 HTTP/1.1 200 OK
+  Content-Length: 10
+  0123456789
+#9 HTTP/1.1 200 OK
+  Content-Length: 10
+  0123456789
+#10 HTTP/1.1 200 OK
+  Content-Length: 10
+  0123456789
+#11 HTTP/1.1 200 OK
+  Content-Length: 10
+  0123456789
+#12 HTTP/1.1 200 OK
+  Content-Length: 10
+  0123456789
+#13 HTTP/1.1 416 Range Not Satisfiable
+  Content-Length: 25
+  Content-Range: bytes */10
+  416 Range Not Satisfiable
+#14 HTTP/1.1 206 Partial Content
+  Content-Length: 2
+  Content-Range: bytes 1-2/10
+  12
+#15 HTTP/1.1 200 OK
+  Content-Length: 10
+  0123456789
+#16 HTTP/1.1 200 OK
+  Content-Length: 10
+== pages
+#1 HTTP/1.1 200 OK
+  Content-Length: 6
+  ETag: W/"5a6df720540c20d95d53"
+  Last-Modified: Sun, 06 Nov 1994 08:49:37 GMT
+  a page
+#2 HTTP/1.1 304 Not Modified
+  ETag: W/"5a6df720540c20d95d53"
+  Last-Modified: Sun, 06 Nov 1994 08:49:37 GMT
+#3 HTTP/1.1 304 Not Modified
+  ETag: W/"5a6df720540c20d95d53"
+  Last-Modified: Sun, 06 Nov 1994 08:49:37 GMT
+#4 HTTP/1.1 200 OK
+  Content-Length: 6
+  ETag: W/"5a6df720540c20d95d53"
+  Last-Modified: Sun, 06 Nov 1994 08:49:37 GMT
+  a page
+#5 HTTP/1.1 200 OK
+  Content-Length: 6
+  ETag: W/"5a6df720540c20d95d53"
+  Last-Modified: Sun, 06 Nov 1994 08:49:37 GMT
+  a page
+#6 HTTP/1.1 200 OK
+  Content-Length: 6
+  ETag: W/"5a6df720540c20d95d53"
+  Last-Modified: Sun, 06 Nov 1994 08:49:37 GMT
+  a page
+#7 HTTP/1.1 200 OK
+  Content-Length: 6
+  ETag: W/"5a6df720540c20d95d53"
+  Last-Modified: Sun, 06 Nov 1994 08:49:37 GMT
+  a page
+== headers
+#1 HTTP/1.1 200 OK
+  X-Page: own
+  Cache-Control: public, max-age=60
+  X-All: 1Evil: 1
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin
+  Cross-Origin-Opener-Policy: same-origin
+  Content-Security-Policy: default-src 'self'
+  own
+#2 HTTP/1.1 200 OK
+  X-Page: own
+  Cache-Control: public, max-age=60
+  X-All: 1Evil: 1
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin
+  Cross-Origin-Opener-Policy: same-origin
+  Content-Security-Policy: default-src 'self'
+  Strict-Transport-Security: max-age=63072000
+  own
+#3 HTTP/1.1 200 OK
+  Cache-Control: no-store
+  Content-Disposition: attachment; filename="______ 100__.txt"; filename*=UTF-8''%E0%B8%A3%E0%B8%B2%E0%B8%A2%E0%B8%87%E0%B8%B2%E0%B8%99%20100%25_.txt
+  X-All: 1Evil: 1
+  X-Page: all
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin
+  Cross-Origin-Opener-Policy: same-origin
+  Content-Security-Policy: default-src 'self'
+  0123456789
+== gzip
+shorter:-1  head: 1f8b08000000000000ff size:-1  crc:-1 
+same data:-1 -1 
+HTTP/1.1 200 OK body 2492  packed: 0  vary:-1 
+HTTP/1.1 200 OK body 2492  packed: 0  vary:-1 
+HTTP/1.1 200 OK body 10  packed: 0  vary: 0 
+HTTP/1.1 206 Partial Content body 21  packed: 0  vary:-1 
+HTTP/1.1 304 Not Modified body 0  packed: 0  vary:-1 
