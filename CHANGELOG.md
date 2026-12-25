@@ -35,7 +35,7 @@ All notable changes to webnest are written here. The format is based on
 
 ### Fixed
 
-- Linux: an answer that the client did not take at once held up the whole server, and lost its end when the client read nothing for a second.
+- Linux and macOS: an answer that the client did not take at once held up the whole server, and lost its end when the client read nothing for a second.
 - Markdown with thousands of `*` or `_` in one paragraph took time that grew with the square of their number.
 
 ### Upgrading

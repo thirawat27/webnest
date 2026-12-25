@@ -52,15 +52,19 @@ CONST wngMaxParams = 16 ' :name parts of a route
 ' for, and a part of a film to its end is as much
 CONST wngLargeFile = 4194304
 ' an answer with more bytes is not closed at once, as its end may still wait in
-' the program: Windows takes all of it, Linux tells when it is sent (wnPollLong),
-' and on macOS CLOSE waits for the client up to this size
-' (LINUX is true on macOS too, so MAC comes first)
+' the program: Windows takes all of it, Linux and macOS tell when it is sent
+' (wnPollLong)
 $IF WIN THEN
-    CONST wngAtOnce = 2147483647, wngTells = 0
-$ELSEIF MAC THEN
-    CONST wngAtOnce = 2097152, wngTells = 0
+    CONST wngAtOnce = 2147483647
 $ELSE
-    CONST wngAtOnce = 32768, wngTells = -1
+    CONST wngAtOnce = 32768
+$END IF
+' (LINUX is true on macOS too: ask for MAC)
+$IF MAC THEN
+    DECLARE LIBRARY
+        FUNCTION wnPeerName& ALIAS "getpeername" (BYVAL socket AS LONG, BYVAL address AS _OFFSET, BYVAL size AS _OFFSET)
+        FUNCTION wnSocketOption& ALIAS "getsockopt" (BYVAL socket AS LONG, BYVAL level AS LONG, BYVAL which AS LONG, BYVAL value AS _OFFSET, BYVAL size AS _OFFSET)
+    END DECLARE
 $END IF
 
 ' the server
@@ -2914,34 +2918,74 @@ END SUB
 
 ' The answer i, of bytes, is given to the system and closed when all of it is sent.
 SUB wnLong (i AS LONG, bytes AS DOUBLE)
-    DIM a AS STRING, p AS LONG, ip AS STRING, k AS LONG, port AS LONG, h AS STRING
+    DIM a AS STRING, p AS LONG, ip AS STRING, k AS LONG, port AS LONG, h AS STRING, bytes4 AS STRING
     wngStKind(i) = 4: wngStSince(i) = wngNow: wngStLong(i) = 30 + bytes / 32768
     wngLongN = wngLongN + 1: wngStEmpty(i) = 0: wngStKey(i) = ""
-    IF NOT wngTells THEN EXIT SUB
+    IF INSTR(_OS$, "WIN") THEN EXIT SUB
     ' TCP/IP:port:1.2.3.4, with the two bytes of the port in turn, is
-    ' :this port 04030201:port in the list, in hex digits
+    ' :this port 04030201:port in the list of Linux, in hex digits
     a = _CONNECTIONADDRESS(wngStConn(i))
     p = _INSTRREV(a, ":"): ip = MID$(a, p + 1) + "."
     port = VAL(MID$(a, 8, p - 8))
     FOR k = 1 TO 4
         h = RIGHT$("0" + HEX$(VAL(LEFT$(ip, INSTR(ip, ".") - 1))), 2) + h
+        bytes4 = bytes4 + CHR$(VAL(LEFT$(ip, INSTR(ip, ".") - 1)))
         ip = MID$(ip, INSTR(ip, ".") + 1)
     NEXT
+    $IF MAC THEN
+        wngStKey(i) = wnSocketOf$(CHR$(port AND 255) + CHR$(port \ 256) + bytes4)
+        EXIT SUB
+    $END IF
     wngStKey(i) = ":" + RIGHT$("000" + HEX$(wngPort), 4) + " " + h + ":" + RIGHT$("0" + HEX$(port AND 255), 2) + RIGHT$("0" + HEX$(port \ 256), 2) + " "
 END SUB
 
+$IF MAC THEN
+    ' The number of the socket whose other side has this port and address (6 bytes
+    ' as the network has them), as text; "" when there is none.
+    FUNCTION wnSocketOf$ (peer AS STRING)
+        DIM s AS LONG, a AS STRING, size AS LONG
+        wnSocketOf$ = ""
+        FOR s = 0 TO 1023
+            a = STRING$(128, 0): size = 128
+            IF wnPeerName(s, _OFFSET(a), _OFFSET(size)) = 0 THEN
+                IF MID$(a, 3, 6) = peer THEN wnSocketOf$ = LTRIM$(STR$(s)): EXIT FUNCTION
+            END IF
+        NEXT
+    END FUNCTION
+
+    ' How many bytes the system still has to send on socket s; -1 when it does not say.
+    FUNCTION wnUnsent& (s AS LONG)
+        DIM n AS LONG, size AS LONG
+        size = 4
+        IF wnSocketOption(s, &HFFFF&, &H1024, _OFFSET(n), _OFFSET(size)) = 0 THEN wnUnsent& = n ELSE wnUnsent& = -1 ' SOL_SOCKET, SO_NWRITE
+    END FUNCTION
+$END IF
+
 ' Closes the long answers that are sent. A program is not told what waits to be
-' sent, but Linux lists it for all connections; elsewhere the client has to close
-' when it has all (Content-Length), or time does it.
+' sent, but Linux lists it for all connections, and macOS says it of a socket.
 SUB wnPollLong
     DIM h AS LONG, part AS STRING, all AS STRING, i AS LONG, p AS LONG, t AS DOUBLE
-    IF NOT wngTells THEN EXIT SUB
+    IF INSTR(_OS$, "WIN") THEN EXIT SUB
     IF wnSince#(wngLongAt) < 0.005 + wngLongTook * 4 THEN EXIT SUB
     ' _CONNECTED passes on what waits in the program
     FOR i = 1 TO wngMaxStreams
         IF wngStKind(i) = 4 THEN p = _CONNECTED(wngStConn(i))
     NEXT
     t = TIMER(.001): wngLongAt = wngNow
+    $IF MAC THEN
+        FOR i = 1 TO wngMaxStreams
+            IF wngStKind(i) = 4 AND wngStKey(i) <> "" THEN
+                IF wnUnsent&(VAL(wngStKey(i))) <> 0 THEN
+                    wngStEmpty(i) = 0
+                ELSEIF wngStEmpty(i) THEN
+                    wnStreamDrop i ' twice empty: nothing came after it
+                ELSE
+                    wngStEmpty(i) = -1
+                END IF
+            END IF
+        NEXT
+        EXIT SUB
+    $END IF
     h = FREEFILE
     TRY
         ' its length is said to be 0, so it is read until a piece is not full

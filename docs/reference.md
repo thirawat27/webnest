@@ -204,9 +204,7 @@ reading all of it for each request, so `If-Range` gets the whole file, and `WebG
 is. When a player asks for a sound or a film from some place to its end (`bytes=0-`), it gets 4 MB
 and asks for the next; `ReplyDownload` and other types give all that was asked for. A whole file is
 in memory while it is sent, and on Linux and macOS QBNex holds at most 64 MB for a client that reads
-slowly: a larger one loses its connection. On macOS an answer of more than 2 MB is over when the client
-closes the connection, as clients do that go by `Content-Length`; one that waits for the server to close
-it waits 30 seconds and one more for each 32 KB.
+slowly: a larger one loses its connection.
 
 Do not use `WebGzip` for pages that hold a secret next to text a visitor chooses: the size of the
 answer can give the secret away (BREACH).
@@ -470,7 +468,7 @@ Requests that never become whole are answered by webnest itself, without a turn 
 `Expect: 100-continue` is told to go on when its headers are right.
 
 A connection is kept when the request has the header `Connection: keep-alive`, as browsers and proxies
-send it, no more than 48 connections are open, and the answer is not above 2 MB (32 KB on Linux) nor a
+send it, no more than 48 connections are open, and the answer is not above 2 MB (32 KB on Linux and macOS) nor a
 stream. All others get `Connection: close`. Requests sent one after the other without waiting are
 answered in their order.
 
