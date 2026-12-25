@@ -54,12 +54,13 @@ CONST wngLargeFile = 4194304
 ' an answer with more bytes is not closed at once, as its end may still wait in
 ' the program: Windows takes all of it, Linux tells when it is sent (wnPollLong),
 ' and on macOS CLOSE waits for the client up to this size
+' (LINUX is true on macOS too, so MAC comes first)
 $IF WIN THEN
-    CONST wngAtOnce = 2147483647
-$ELSEIF LINUX THEN
-    CONST wngAtOnce = 32768
+    CONST wngAtOnce = 2147483647, wngTells = 0
+$ELSEIF MAC THEN
+    CONST wngAtOnce = 2097152, wngTells = 0
 $ELSE
-    CONST wngAtOnce = 2097152
+    CONST wngAtOnce = 32768, wngTells = -1
 $END IF
 
 ' the server
@@ -2916,7 +2917,7 @@ SUB wnLong (i AS LONG, bytes AS DOUBLE)
     DIM a AS STRING, p AS LONG, ip AS STRING, k AS LONG, port AS LONG, h AS STRING
     wngStKind(i) = 4: wngStSince(i) = wngNow: wngStLong(i) = 30 + bytes / 32768
     wngLongN = wngLongN + 1: wngStEmpty(i) = 0: wngStKey(i) = ""
-    IF INSTR(_OS$, "[LINUX]") = 0 THEN EXIT SUB
+    IF NOT wngTells THEN EXIT SUB
     ' TCP/IP:port:1.2.3.4, with the two bytes of the port in turn, is
     ' :this port 04030201:port in the list, in hex digits
     a = _CONNECTIONADDRESS(wngStConn(i))
@@ -2934,7 +2935,7 @@ END SUB
 ' when it has all (Content-Length), or time does it.
 SUB wnPollLong
     DIM h AS LONG, part AS STRING, all AS STRING, i AS LONG, p AS LONG, t AS DOUBLE
-    IF INSTR(_OS$, "[LINUX]") = 0 THEN EXIT SUB
+    IF NOT wngTells THEN EXIT SUB
     IF wnSince#(wngLongAt) < 0.005 + wngLongTook * 4 THEN EXIT SUB
     ' _CONNECTED passes on what waits in the program
     FOR i = 1 TO wngMaxStreams

@@ -30,12 +30,24 @@ FUNCTION Pump%
                 GET #tcConn(i), , a
                 tcGot(i) = tcGot(i) + a
                 CLOSE tcConn(i): tcDone(i) = -1
+            ELSEIF LEN(tcGot(i)) > 2097152 AND HasAll%(tcGot(i)) THEN
+                ' on macOS the client closes after a long answer (see docs/reference.md)
+                CLOSE tcConn(i): tcDone(i) = -1
             ELSE
                 all = 0
             END IF
         END IF
     NEXT
     Pump% = all
+END FUNCTION
+
+' -1 when an answer has as many bytes as its Content-Length says.
+FUNCTION HasAll% (g AS STRING)
+    DIM p AS LONG, he AS LONG
+    he = INSTR(g, CHR$(13) + CHR$(10) + CHR$(13) + CHR$(10))
+    p = INSTR(g, "Content-Length: ")
+    HasAll% = 0
+    IF p > 0 AND p < he THEN HasAll% = LEN(g) - he - 3 >= VAL(MID$(g, p + 16, 12))
 END FUNCTION
 
 ' Prints the answer of request n: status, the headers named in keep
