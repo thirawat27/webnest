@@ -35,6 +35,7 @@ All notable changes to webnest are written here. The format is based on
 
 ### Fixed
 
+- `webnest_crypto` compiles with the next version of QBNex, whose JSON handles are `LONG`, and with 2.7.0.
 - Linux and macOS: an answer that the client did not take at once held up the whole server, and lost its end when the client read nothing for a second.
 - Markdown with thousands of `*` or `_` in one paragraph took time that grew with the square of their number.
 

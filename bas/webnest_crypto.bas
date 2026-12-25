@@ -215,7 +215,7 @@ FUNCTION JwtClaim$ (token AS STRING, name AS STRING)
     IF pl = 0 THEN EXIT FUNCTION
     ' the claim of just that name first: names such as https://a.b/role have
     ' dots, which are steps in a path
-    IF Json_Type$(pl, "") = "object" THEN x = JsonObjectGet%(pl, name)
+    IF Json_Type$(pl, "") = "object" THEN x = JsonObjectGet(pl, name)
     IF x > 0 THEN JwtClaim$ = Json_Str$(x, "") ELSE JwtClaim$ = Json_Str$(pl, name)
     Json_Free pl
 END FUNCTION
