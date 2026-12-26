@@ -4,7 +4,7 @@ All notable changes to webnest are written here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.0.0]
+## [1.0.0] - 2026-12-26
 
 ### Added
 
@@ -35,7 +35,7 @@ All notable changes to webnest are written here. The format is based on
 
 ### Fixed
 
-- `webnest_crypto` compiles with the next version of QBNex, whose JSON handles are `LONG`, and with 2.7.0.
+- `webnest_crypto` compiles with QBNex 3.0.0, whose JSON handles are `LONG`, and with 2.7.0.
 - Linux and macOS: an answer that the client did not take at once held up the whole server, and lost its end when the client read nothing for a second.
 - Markdown with thousands of `*` or `_` in one paragraph took time that grew with the square of their number.
 
